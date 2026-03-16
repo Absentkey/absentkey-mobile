@@ -55,8 +55,8 @@ export function useSecretActions({
             if (removed) {
                 rollbackDelete(removed);
             }
-            const errorMessage = err instanceof Error ? err.message : t('common.error');
-            setError(errorMessage.includes('SECRET_LOCKED') ? t('secrets.lockedError') : errorMessage);
+            const errorMessage = err instanceof Error ? err.message : '';
+            setError(errorMessage.includes('SECRET_LOCKED') ? t('secrets.lockedError') : t('common.error'));
         } finally {
             setIsDeleting(false);
         }
@@ -87,8 +87,7 @@ export function useSecretActions({
             if (removed) {
                 rollbackDelete(removed);
             }
-            const errorMessage = err instanceof Error ? err.message : t('common.error');
-            setError(errorMessage);
+            setError(t('common.error'));
         } finally {
             setIsLeaving(false);
         }
@@ -113,7 +112,7 @@ export function useSecretActions({
             console.error('[RemoveRecipient]', err);
             // Rollback: restore the recipient if API call failed
             setRecipients(prev => [...prev, removedRecipient]);
-            setError(err instanceof Error ? err.message : t('common.error'));
+            setError(t('common.error'));
         } finally {
             setIsRemovingRecipient(false);
         }
@@ -130,11 +129,11 @@ export function useSecretActions({
             // For pending requests, UI will show waiting state
         } catch (err) {
             console.error('[RequestAccess]', err);
-            const message = err instanceof Error ? err.message : t('common.error');
+            const message = err instanceof Error ? err.message : '';
             if (message.includes('REQUEST_ALREADY_EXISTS')) {
                 setError(t('requests.alreadyPending'));
             } else {
-                setError(message);
+                setError(t('common.error'));
             }
         } finally {
             setIsRequestingAccess(false);

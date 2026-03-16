@@ -3,7 +3,7 @@ import { getRecipients } from '@/lib/api/recipients';
 import { getOutgoingRequests, getRequestSecret } from '@/lib/api/requests';
 import { getSecret, getSecretBlob } from '@/lib/api/secrets';
 import { consumeFlashMessage } from '@/lib/flash-message';
-import { decryptContent, decryptEscrowKey, decryptFileBytes, fromBase64, fromStandardBase64, unsealContentKey } from '@/lib/crypto';
+import { decryptContent, decryptEscrowKey, decryptFileBytes, fromBase64, unsealContentKey } from '@/lib/crypto';
 import { getPrivateKey, getPublicKey } from '@/lib/secure-store';
 import { generateDownloadFilename } from '@/lib/file-utils';
 import { File as ExpoFile, Directory, Paths } from 'expo-file-system';
@@ -82,6 +82,12 @@ export function useSecretDetail(id: string | undefined) {
             return;
         }
 
+        if (!privateKeyHash) {
+            setError(t('errors.keysNotFound'));
+            setIsLoading(false);
+            return;
+        }
+
         try {
             // Cache keys if available (for later decryption)
             // Don't block on missing keys - let API determine if secret is locked
@@ -94,8 +100,8 @@ export function useSecretDetail(id: string | undefined) {
             }
 
             // Fetch secret metadata only (no blob)
-            // privateKeyHash is required for API lock detection
-            const secret = await getSecret(id, privateKeyHash || '');
+            // privateKeyHash is required for API lock detection (guarded above)
+            const secret = await getSecret(id, privateKeyHash);
             setSubject(secret.subject);
             setCreatedAt(secret.createdAt);
             setUpdatedAt(secret.updatedAt);
@@ -124,7 +130,7 @@ export function useSecretDetail(id: string | undefined) {
             if (secret.isOwner) {
                 setIsLoadingRecipients(true);
                 try {
-                    const result = await getRecipients(id, privateKeyHash || '');
+                    const result = await getRecipients(id, privateKeyHash);
                     setRecipients(result.recipients);
                 } catch (recipientErr) {
                     console.error('Failed to load recipients:', recipientErr);
@@ -135,12 +141,11 @@ export function useSecretDetail(id: string | undefined) {
             }
         } catch (err) {
             console.error('Failed to load secret metadata:', err);
-            const errorMessage = err instanceof Error ? err.message : t('common.error');
-            // Check if it's a locked secret error
+            const errorMessage = err instanceof Error ? err.message : '';
             if (errorMessage.includes('SECRET_LOCKED')) {
                 setError(t('secrets.lockedError'));
             } else {
-                setError(errorMessage);
+                setError(t('common.error'));
             }
         } finally {
             setIsLoading(false);
@@ -150,7 +155,7 @@ export function useSecretDetail(id: string | undefined) {
     // Decrypt content when user taps "decrypt" - downloads blob lazily
     // Minimum 1 second animation for better UX
     const decryptAndReveal = useCallback(async () => {
-        if (!id || !user?.id || !secretMetadata) return;
+        if (!id || !user?.id || !secretMetadata || !privateKeyHash) return;
 
         setIsDecrypting(true);
         const startTime = Date.now();
@@ -163,17 +168,18 @@ export function useSecretDetail(id: string | undefined) {
             const privateKey = fromBase64(keysRef.current.privateKey);
             const publicKey = fromBase64(keysRef.current.publicKey);
 
-            let encryptedBlob: Uint8Array;
-            let contentKey: Uint8Array;
-            let contentNonce: Uint8Array;
+            let encryptedBlob!: Uint8Array;
+            let contentKey!: Uint8Array;
+            let contentNonce!: Uint8Array;
             // Track effective type/extension locally (state updates are async)
             let effectiveType = secretType;
             let effectiveExt = fileExtension;
 
+            try {
             if (secretMetadata.isOwner) {
                 // Owner: fetch blob directly and unseal content key
                 console.log('[decrypt] Using owner path - direct blob fetch');
-                encryptedBlob = await getSecretBlob(id, privateKeyHash || '');
+                encryptedBlob = await getSecretBlob(id, privateKeyHash);
                 const encryptedKey = fromBase64(secretMetadata.encryptedContentKey);
                 contentKey = unsealContentKey(encryptedKey, publicKey, privateKey);
                 contentNonce = fromBase64(secretMetadata.contentNonce);
@@ -185,7 +191,7 @@ export function useSecretDetail(id: string | undefined) {
                 }
 
                 // Fetch via approved request endpoint
-                const secretData = await getRequestSecret(accessRequest.id, privateKeyHash || '');
+                const secretData = await getRequestSecret(accessRequest.id, privateKeyHash);
 
                 // Use authoritative type/extension from download response
                 if (secretData.type) {
@@ -197,9 +203,8 @@ export function useSecretDetail(id: string | undefined) {
                     setFileExtension(effectiveExt);
                 }
 
-                // Convert base64 blob to Uint8Array
-                // Note: encryptedBlob uses standard base64 (btoa), others use URL-safe base64
-                encryptedBlob = fromStandardBase64(secretData.encryptedBlob);
+                // Blob is already Uint8Array (binary download, no base64 conversion needed)
+                encryptedBlob = secretData.encryptedBlob;
                 contentNonce = fromBase64(secretData.contentNonce);
 
                 // Decrypt escrow key using owner's publicKey
@@ -244,6 +249,10 @@ export function useSecretDetail(id: string | undefined) {
                 duration: 300,
                 useNativeDriver: true,
             }).start();
+            } finally {
+                contentKey?.fill(0);
+                privateKey.fill(0);
+            }
         } catch (err) {
             console.warn('Failed to decrypt secret:', err);
             if (err instanceof Error) {

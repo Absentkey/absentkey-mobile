@@ -349,7 +349,7 @@ export default function PendingSharesScreen() {
                                             <Pressable
                                                 key={request.id}
                                                 testID="incoming-request-card"
-                                                className="bg-red-50 rounded-xl border border-red-200 p-4 active:bg-red-100"
+                                                className="bg-amber-50 rounded-xl border border-amber-200 p-4 active:bg-amber-100"
                                                 onPress={() => router.push({
                                                     pathname: '/requests/[id]',
                                                     params: { id: request.id, type: 'incoming' },
@@ -357,7 +357,7 @@ export default function PendingSharesScreen() {
                                             >
                                                 {/* Secret Subject */}
                                                 <View className="flex-row items-center mb-3">
-                                                    <Ionicons name="alert-circle-outline" size={20} color="#DC2626" />
+                                                    <Ionicons name="time-outline" size={20} color="#D97706" />
                                                     <Text className="text-lg font-semibold text-text ml-2 flex-1">
                                                         {request.secretSubject || t('secrets.untitled')}
                                                     </Text>
@@ -383,10 +383,10 @@ export default function PendingSharesScreen() {
                                                 )}
 
                                                 {/* Timeout countdown */}
-                                                <View className="flex-row items-center mt-2 bg-red-100 rounded-lg p-2">
-                                                    <Ionicons name="time-outline" size={16} color="#DC2626" />
-                                                    <Text className="text-xs text-red-700 ml-2 flex-1 font-medium">
-                                                        {t('requests.autoApproveIn', { time: formatTimeRemaining(request.timeoutAt, t('common.expired')) })}
+                                                <View className="flex-row items-center mt-2 bg-amber-100 rounded-lg p-2">
+                                                    <Ionicons name="time-outline" size={16} color="#D97706" />
+                                                    <Text className="text-xs text-amber-700 ml-2 flex-1 font-medium">
+                                                        {t('requests.autoApproveIn', { time: formatTimeRemaining(request.timeoutAt, t('common.expired'), t) })}
                                                     </Text>
                                                 </View>
                                             </Pressable>
@@ -406,7 +406,7 @@ export default function PendingSharesScreen() {
                                             const statusColors = {
                                                 pending: { bg: 'bg-amber-50', border: 'border-amber-200', icon: '#D97706', text: 'text-amber-700' },
                                                 approved: { bg: 'bg-green-50', border: 'border-green-200', icon: '#16A34A', text: 'text-green-700' },
-                                                denied: { bg: 'bg-gray-50', border: 'border-gray-200', icon: '#6B7280', text: 'text-gray-700' },
+                                                denied: { bg: 'bg-red-50', border: 'border-red-200', icon: '#DC2626', text: 'text-red-700' },
                                                 cancelled: { bg: 'bg-gray-50', border: 'border-gray-200', icon: '#6B7280', text: 'text-gray-700' },
                                             };
                                             const colors = statusColors[request.status];
@@ -449,7 +449,7 @@ export default function PendingSharesScreen() {
                                                         <Ionicons name={statusIcon} size={16} color={colors.icon} />
                                                         <Text className={`text-sm ml-2 font-medium ${colors.text}`}>
                                                             {t(`requests.${request.status}`)}
-                                                            {request.status === 'pending' && ` - ${formatTimeRemaining(request.timeoutAt, t('common.expired'))}`}
+                                                            {request.status === 'pending' && ` - ${formatTimeRemaining(request.timeoutAt, t('common.expired'), t)}`}
                                                         </Text>
                                                     </View>
                                                 </Pressable>

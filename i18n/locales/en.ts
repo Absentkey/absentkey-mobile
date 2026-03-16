@@ -36,6 +36,14 @@ const en: Translations = {
         day: "day",
         /** "days" - plural unit label for timeout display */
         days: "days",
+        /** "hour" - singular unit label for time remaining display */
+        hour: "hour",
+        /** "hours" - plural unit label for time remaining display */
+        hours: "hours",
+        /** "minute" - singular unit label for time remaining display */
+        minute: "minute",
+        /** "minutes" - plural unit label for time remaining display */
+        minutes: "minutes",
         /** "Saving" - shown during save operations */
         saving: "Saving",
         /** "Expired" - status label for expired requests/shares */
@@ -95,13 +103,29 @@ const en: Translations = {
         /** "Your secrets are encrypted on your device. Only you hold the keys." - subtitle on registration screen */
         createYourVaultSubtitle: "Your secrets are encrypted on your device. Only you hold the keys.",
         /** "Sign in to access your secure vault." - subtitle on login screen */
-        loginSubtitle: "Sign in to access your secure vault."
+        loginSubtitle: "Sign in to access your secure vault.",
+        /** "Continue" - email continue button on auth screen */
+        continueWithEmail: "Continue",
+        /** "Continue with Google" - Google sign in button label */
+        continueWithGoogle: "Continue with Google",
+        /** "Continue with Apple" - Apple sign in button label */
+        continueWithApple: "Continue with Apple",
+        /** "or" - divider text between social and email auth options */
+        orDivider: "or",
+        /** "Enter your password" - password input placeholder on login screen */
+        enterYourPassword: "Enter your password",
+        /** "Email" - short email label for auth input */
+        emailLabel: "Email"
     },
     verify: {
         /** "Verify Email" - screen title and header for email verification */
         title: "Verify Email",
         /** "We sent a 6-digit code to {{email}}." - subtitle with user's email interpolated */
         subtitle: "We sent a 6-digit code to {{email}}.",
+        /** "Verify Device" - screen title for login OTP verification */
+        loginTitle: "Verify Device",
+        /** "We sent a verification code to {{email}} to confirm this device." - login OTP subtitle */
+        loginSubtitle: "We sent a verification code to {{email}} to confirm this device.",
         /** "000000" - input placeholder for the 6-digit verification code */
         placeholder: "000000",
         /** "Verify Email" - submit button on verification screen (currently unused) */
@@ -111,7 +135,9 @@ const en: Translations = {
         /** "Resend in {{seconds}}s" - countdown text before resend is available */
         resendIn: "Resend in {{seconds}}s",
         /** "Email verified successfully." - success message after verification (currently unused) */
-        success: "Email verified successfully."
+        success: "Email verified successfully.",
+        /** "Wrong email?" - link button to go back and correct the email address */
+        wrongEmail: "Wrong email?"
     },
     recovery: {
         /** "Your Recovery Key" - screen title when showing the 12-word recovery key */
@@ -189,7 +215,13 @@ const en: Translations = {
         /** "Create New Key" - confirm button in the new key modal */
         newKeyModalConfirm: "Create New Key",
         /** "Encryption initialization failed. Please try again." - crypto system error */
-        cryptoError: "Encryption initialization failed. Please try again."
+        cryptoError: "Encryption initialization failed. Please try again.",
+        /** "Leave Key Setup?" - exit confirmation dialog title */
+        exitTitle: "Leave Key Setup?",
+        /** "Your recovery key won't be saved and you'll need to start over." - exit confirmation message */
+        exitMessage: "Your recovery key won't be saved and you'll need to start over.",
+        /** "Leave" - exit confirmation button */
+        exitConfirm: "Leave",
     },
     forgotPassword: {
         /** "Forgot Password" - screen title and header for forgot password flow */
@@ -266,6 +298,8 @@ const en: Translations = {
         INVALID_TOKEN: "Session expired. Please sign in again.",
         /** "Session expired. Please sign in again." - API error for revoked JWT token */
         TOKEN_REVOKED: "Session expired. Please sign in again.",
+        /** "Verification required. Check your email." - API error when login OTP is needed */
+        LOGIN_VERIFICATION_REQUIRED: "Verification required. Check your email.",
         /** "Invalid verification code" - API error for wrong verification code */
         INVALID_CODE: "Invalid verification code",
         /** "Code expired. Request a new one." - API error for expired verification code */
@@ -322,6 +356,16 @@ const en: Translations = {
         PAYLOAD_TOO_LARGE: "File is too large to upload",
         /** "Storage limit reached. Delete some secrets to free up space." - API error for quota exceeded */
         STORAGE_LIMIT_EXCEEDED: "Storage limit reached. Delete some secrets to free up space.",
+        /** "You can share a secret with up to 5 people." - API error when recipient limit is reached */
+        RECIPIENT_LIMIT_EXCEEDED: "You can share a secret with up to 5 people.",
+        /** "An account with this email already exists. Please sign in with your password." - error when social login finds existing email account */
+        ACCOUNT_EXISTS_EMAIL: "An account with this email already exists. Please sign in with your password.",
+        /** "This account uses {{provider}} Sign In. Please use the {{provider}} button." - error when email login finds social account */
+        ACCOUNT_EXISTS_SOCIAL: "This account uses {{provider}} Sign In. Please use the {{provider}} button.",
+        /** "Social sign in failed. Please try again." - error when social token validation fails */
+        INVALID_SOCIAL_TOKEN: "Social sign in failed. Please try again.",
+        /** "Could not get email from your account. Please try a different sign in method." - error when social provider doesn't return email */
+        SOCIAL_EMAIL_MISSING: "Could not get email from your account. Please try a different sign in method.",
     },
     secrets: {
         /** "Secrets" - main tab/screen title for the secrets list */
@@ -344,6 +388,8 @@ const en: Translations = {
         subject: "Subject",
         /** "e.g., Bank Password" - placeholder for subject input field */
         subjectPlaceholder: "e.g., Bank Password",
+        /** "optional" - label indicating subject field is optional */
+        subjectOptional: "optional",
         /** "This is NOT encrypted. Do not put sensitive data here." - warning about unencrypted subject */
         subjectWarning: "This is NOT encrypted. Do not put sensitive data here.",
         /** "Secret Content" - label for the encrypted content section */
@@ -474,10 +520,22 @@ const en: Translations = {
         filePickerChange: 'Change File',
         /** "File selected" - confirmation text after file is selected */
         filePickerSelected: 'File selected',
+        /** "Photo Gallery" - action sheet option to pick from photo gallery */
+        pickFromGallery: 'Photo Gallery',
+        /** "Browse Files" - action sheet option to pick from file system */
+        pickFromFiles: 'Browse Files',
         /** "File too large" - error title for oversized files (currently unused, fileTooLargeMessage is used) */
         fileTooLarge: 'File too large',
         /** "Maximum file size is {{maxSize}}" - error message with size limit */
         fileTooLargeMessage: 'Maximum file size is {{maxSize}}',
+        /** "Current File" - label showing the currently attached file on edit screen */
+        currentFile: 'Current File',
+        /** "Replace File" - button to pick a new file to replace the current one */
+        replaceFile: 'Replace File',
+        /** "New file selected" - confirmation after picking a replacement file */
+        newFileSelected: 'New file selected',
+        /** "Photo access denied. Enable it in Settings." - error when photo library permission is denied */
+        photoPermissionDenied: 'Photo access denied. Enable it in Settings.',
         /** "{{ext}} File" - auto-generated subject based on file extension (e.g. "PDF File") */
         fileTypeGeneric: '{{ext}} File',
         /** "Modified {{date}}" - last modified date display in secret detail */
@@ -492,6 +550,9 @@ const en: Translations = {
         filePreviewTruncated: 'File truncated. Share to view full content.',
         /** "Page {{current}} of {{total}}" - pagination label in PDF viewer */
         pdfPage: 'Page {{current}} of {{total}}',
+        // Share intent
+        /** "Shared file" - fallback name for shared files without a filename */
+        shareFileFallbackName: 'Shared file',
     },
     recipients: {
         /** "Recipients" - section title in secret detail for the recipient list */
@@ -613,7 +674,9 @@ const en: Translations = {
         /** "Set a specific number of days" - description for custom timeout option */
         timeoutCustomDesc: "Set a specific number of days",
         /** "Number of days" - label for custom days input field */
-        timeoutCustomDays: "Number of days"
+        timeoutCustomDays: "Number of days",
+        /** "Recipient limit reached ({{max}} max)." - hint shown when recipient limit is reached */
+        limitReached: "Recipient limit reached ({{max}} max)."
     },
     settings: {
         /** "Settings" - main settings screen title and navigation header */
@@ -674,8 +737,8 @@ const en: Translations = {
             free: "Free",
             /** "Upgrade to create and share secrets" - description for free plan users */
             freeDescription: "Upgrade to create and share secrets",
-            /** "{{days}}d left" - trial countdown label (e.g. "5d left") */
-            trialDays: "{{days}}d left",
+            /** "{{days}} days left" - trial countdown label (e.g. "5 days left") */
+            trialDays: "{{days}} days left",
             /** "Trial ends in {{days}} days" - trial description */
             trialDescription: "Trial ends in {{days}} days",
             /** "Renews {{date}}" - active subscription renewal date */
@@ -847,6 +910,12 @@ const en: Translations = {
         resolvedByRecipient: "By you",
         /** "Immediate" - resolution method label for zero-timeout (currently unused) */
         resolvedByImmediate: "Immediate",
+        /** "Revoked by owner" - resolution label when owner revokes recipient access */
+        resolvedByOwner_revoked: "Revoked by owner",
+        /** "Declined by recipient" - resolution label when recipient declines the share */
+        resolvedByRecipient_declined: "Declined by recipient",
+        /** "Recipient left" - resolution label when recipient deletes their account */
+        resolvedByRecipient_left: "Recipient left",
         /** "Secret" - label for the secret field in request detail (currently unused) */
         secretSubject: "Secret",
         /** "Recipient" - label for the recipient field in request detail */
@@ -868,7 +937,13 @@ const en: Translations = {
         /** "If the owner does not respond, access will be granted automatically." - timeout warning for recipients */
         timeoutWarningRecipient: "If the owner does not respond, access will be granted automatically.",
         /** "Secret Content" - heading for the decrypted secret content section */
-        secretContent: "Secret Content"
+        secretContent: "Secret Content",
+        /** "wants access to" - connecting phrase in request detail header between email and secret name */
+        requestsAccessTo: "wants access to your secret:",
+        /** "You requested access to" - header for outgoing request detail */
+        youRequestedAccessTo: "You requested access to",
+        /** "auto-approves in" - label below the countdown timer */
+        autoApproveLabel: "auto-approves in"
     },
     notifications: {
         /** "Notifications" - screen title (currently not rendered in UI) */
@@ -950,7 +1025,17 @@ const en: Translations = {
         /** "Not you?" - link text to switch accounts */
         notYou: "Not you?",
         /** "Sign out" - button to sign out from welcome-back screen */
-        switchAccount: "Sign out"
+        switchAccount: "Sign out",
+        /** "Sign in with {{provider}}" - social provider sign in prompt on welcome-back screen */
+        signInWith: "Sign in with {{provider}}",
+        /** "Enable Biometric Unlock?" - biometric setup prompt title after social login */
+        enableBiometricTitle: "Enable Biometric Unlock?",
+        /** "Use biometric authentication for faster access next time." - biometric setup prompt message */
+        enableBiometricMessage: "Use biometric authentication for faster access next time.",
+        /** "Enable" - confirm button for biometric setup prompt */
+        enableBiometricConfirm: "Enable",
+        /** "Not now" - skip button for biometric setup prompt */
+        enableBiometricSkip: "Not now"
     },
     deleteAccount: {
         /** "Delete Account" - button label in settings (currently unused, screenTitle is used) */

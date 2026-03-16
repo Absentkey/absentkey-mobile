@@ -1,7 +1,7 @@
 import { ErrorBanner } from '@/components/ui/ErrorBanner';
 import { useAuth } from '@/context';
-import { sanitize, validate } from '@/lib/validation';
-import { router } from 'expo-router';
+import { validate } from '@/lib/validation';
+import { router, useLocalSearchParams } from 'expo-router';
 import { openBrowserAsync } from 'expo-web-browser';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -14,10 +14,10 @@ import {
 } from 'react-native';
 import { KeyboardAwareScrollView } from 'react-native-keyboard-aware-scroll-view';
 
-export default function RegisterScreen() {
+export default function CreateAccountScreen() {
     const { t } = useTranslation();
     const { signUp } = useAuth();
-    const [email, setEmail] = useState('');
+    const { email } = useLocalSearchParams<{ email: string }>();
     const [password, setPassword] = useState('');
     const [confirmPassword, setConfirmPassword] = useState('');
     const [agreedToTerms, setAgreedToTerms] = useState(false);
@@ -29,15 +29,14 @@ export default function RegisterScreen() {
     async function handleRegister() {
         setError('');
 
-        const trimmedEmail = sanitize.email(email);
-
-        if (!trimmedEmail || !password || !confirmPassword) {
+        if (!email || !password || !confirmPassword) {
             setError(t('errors.fillAllFields'));
             return;
         }
 
-        if (!validate.email(trimmedEmail)) {
-            setError(t('errors.invalidEmail'));
+        const passwordError = validate.password(password);
+        if (passwordError) {
+            setError(t(passwordError));
             return;
         }
 
@@ -53,15 +52,14 @@ export default function RegisterScreen() {
 
         setIsLoading(true);
         try {
-            await signUp(trimmedEmail, password);
-            router.push({ pathname: '/(auth)/verify', params: { email: trimmedEmail } });
+            await signUp(email, password);
+            router.push({ pathname: '/(auth)/verify', params: { email } });
         } catch (err) {
             setError(err instanceof Error ? err.message : t('errors.UNKNOWN'));
         } finally {
             setIsLoading(false);
         }
     }
-    // ... (render content is largely unchanged, just updating function signature at bottom)
 
     return (
         <KeyboardAwareScrollView
@@ -84,22 +82,14 @@ export default function RegisterScreen() {
 
                 <ErrorBanner error={error} />
 
-                {/* Email */}
+                {/* Email (read-only, from params) */}
                 <View className="mb-5">
                     <Text className="text-sm font-medium text-text-secondary mb-2">
                         {t('auth.email')}
                     </Text>
-                    <TextInput
-                        testID="email-input"
-                        className="bg-surface border border-border rounded-xl p-4 text-text text-base"
-                        value={email}
-                        onChangeText={setEmail}
-                        placeholder="you@example.com"
-                        placeholderTextColor="#8B9AAD"
-                        keyboardType="email-address"
-                        autoCapitalize="none"
-                        autoCorrect={false}
-                    />
+                    <View className="bg-surface border border-border rounded-xl p-4 opacity-60">
+                        <Text className="text-text text-base">{email}</Text>
+                    </View>
                 </View>
 
                 {/* Password */}
@@ -173,21 +163,21 @@ export default function RegisterScreen() {
                         {t('auth.termsPrefix')}
                         <Text
                             className="text-primary"
-                            onPress={() => openBrowserAsync('https://absentkey.com/terms-of-service')}
+                            onPress={() => openBrowserAsync('https://absentkey.com/en/terms-of-service')}
                         >
                             {t('auth.termsOfService')}
                         </Text>
                         {t('auth.termsComma')}
                         <Text
                             className="text-primary"
-                            onPress={() => openBrowserAsync('https://absentkey.com/privacy-policy')}
+                            onPress={() => openBrowserAsync('https://absentkey.com/en/privacy-policy')}
                         >
                             {t('auth.privacyPolicy')}
                         </Text>
                         {t('auth.termsAnd')}
                         <Text
                             className="text-primary"
-                            onPress={() => openBrowserAsync('https://absentkey.com/cookie-policy')}
+                            onPress={() => openBrowserAsync('https://absentkey.com/en/cookie-policy')}
                         >
                             {t('auth.cookiePolicy')}
                         </Text>
@@ -214,7 +204,7 @@ export default function RegisterScreen() {
 
                 {/* Footer Link */}
                 <Pressable
-                    onPress={() => router.push('/(auth)/login')}
+                    onPress={() => router.push('/(auth)')}
                     className="items-center"
                 >
                     <Text className="text-text-secondary text-sm">

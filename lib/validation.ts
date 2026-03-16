@@ -2,17 +2,20 @@
  * Shared validation and sanitization utilities for form inputs
  */
 
-/** Maximum secret content size in bytes (10MB) */
-export const MAX_SECRET_SIZE_BYTES = 10 * 1024 * 1024;
+/** Maximum secret content size in bytes (20MB) */
+export const MAX_SECRET_SIZE_BYTES = 20 * 1024 * 1024;
 
 /** Human-readable label for the maximum secret size */
-export const MAX_SECRET_SIZE_LABEL = '10MB';
+export const MAX_SECRET_SIZE_LABEL = '20MB';
 
-/** Maximum file size in bytes (10MB) */
-export const MAX_FILE_SIZE_BYTES = 10 * 1024 * 1024;
+/** Maximum file size in bytes (20MB) */
+export const MAX_FILE_SIZE_BYTES = 20 * 1024 * 1024;
 
 /** Human-readable label for the maximum file size */
-export const MAX_FILE_SIZE_LABEL = '10MB';
+export const MAX_FILE_SIZE_LABEL = '20MB';
+
+/** Maximum character count for text secret content */
+export const MAX_CONTENT_LENGTH = 10000;
 
 // Sanitization functions - clean input before use
 export const sanitize = {
@@ -42,4 +45,15 @@ export const validate = {
 
     /** Check if file size is within the limit */
     fileSize: (sizeBytes: number): boolean => sizeBytes <= MAX_FILE_SIZE_BYTES,
+
+    /** Validate password complexity (must match API passwordSchema).
+     *  Returns the i18n error key for the first failing rule, or null if valid. */
+    password: (value: string): string | null => {
+        if (value.length < 8) return 'errors.PASSWORD_TOO_SHORT';
+        if (!/[A-Z]/.test(value)) return 'errors.PASSWORD_NEEDS_UPPERCASE';
+        if (!/[a-z]/.test(value)) return 'errors.PASSWORD_NEEDS_LOWERCASE';
+        if (!/[0-9]/.test(value)) return 'errors.PASSWORD_NEEDS_NUMBER';
+        if (!/[^A-Za-z0-9]/.test(value)) return 'errors.PASSWORD_NEEDS_SPECIAL';
+        return null;
+    },
 };

@@ -2,21 +2,20 @@ import { DeletionWarningBanner, KeyCreationBanner, PendingSharesBanner, Recovery
 import { LockedSecretModal } from '@/components/LockedSecretModal';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { useAuth, useSecrets } from '@/context';
-import { useSubscription } from '@/context/subscription-context';
+import { useCreateSecret } from '@/hooks/useCreateSecret';
 import { getPendingShares } from '@/lib/api/recipients';
 import { getIncomingRequests } from '@/lib/api/requests';
 import { getSecrets } from '@/lib/api/secrets';
-import { SkeletonBox } from '@/components/ui/SkeletonBox';
-import { FileTypeBadge } from '@/components/ui/FileTypeBadge';
+import { SecretCard } from '@/components/secrets/SecretCard';
+import { SecretsListSkeleton } from '@/components/secrets/SecretsListSkeleton';
 import { formatDate } from '@/lib/date-utils';
 import { Ionicons } from '@expo/vector-icons';
 import type { Href } from 'expo-router';
 import { router, useFocusEffect } from 'expo-router';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
     ActivityIndicator,
-    Animated,
     FlatList,
     Pressable,
     RefreshControl,
@@ -24,183 +23,24 @@ import {
     TextInput,
     View
 } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import type { SecretMetadata } from '@/lib/api/core';
 
-// Skeleton card for loading state
-function SkeletonCard() {
+// Banners shown at top of secrets list -- each handles its own visibility internally
+function Banners() {
     return (
-        <View className="bg-white rounded-lg mb-2 shadow-lg overflow-hidden">
-            {/* Left accent line placeholder */}
-            <View className="absolute left-0 top-0 bottom-0 w-1 bg-gray-200" />
-            {/* Card content - matches SecretCard: p-4 pl-5 */}
-            <View className="p-4 pl-5">
-                {/* Title skeleton - matches text-lg height */}
-                <SkeletonBox className="h-6 rounded w-3/4" />
-                {/* Meta row skeleton - matches mt-3 */}
-                <View className="flex-row items-center justify-between mt-3">
-                    <SkeletonBox className="h-4 rounded w-20" />
-                    <SkeletonBox className="h-4 rounded w-16" />
-                </View>
-            </View>
-        </View>
-    );
-}
-
-// Skeleton search bar
-function SkeletonSearch() {
-    return (
-        <View className="mb-4">
-            <SkeletonBox className="h-12 rounded-xl" />
-        </View>
-    );
-}
-
-// Skeleton list component
-function SkeletonList() {
-    return (
-        <View className="p-4">
-            <SkeletonSearch />
-            <SkeletonCard />
-            <SkeletonCard />
-            <SkeletonCard />
-            <SkeletonCard />
-            <SkeletonCard />
-        </View>
-    );
-}
-
-// Animated card component with press feedback
-interface SecretCardProps {
-    item: SecretMetadata;
-    onPress: () => void;
-    formatDate: (date: string) => string;
-    t: (key: string, options?: Record<string, string | number>) => string;
-}
-
-function SecretCard({ item, onPress, formatDate, t }: SecretCardProps) {
-    const scaleAnim = useRef(new Animated.Value(1)).current;
-    
-    const isLocked = item.isLocked;
-    const isSyncing = item.id.startsWith('temp-');
-    const isShared = !item.isOwner;
-
-    const handlePressIn = () => {
-        Animated.spring(scaleAnim, {
-            toValue: 0.98,
-            useNativeDriver: true,
-        }).start();
-    };
-
-    const handlePressOut = () => {
-        Animated.spring(scaleAnim, {
-            toValue: 1,
-            friction: 3,
-            tension: 40,
-            useNativeDriver: true,
-        }).start();
-    };
-
-    // Accent line color based on status
-    const accentColor = isLocked ? 'bg-gray-300' : isShared ? 'bg-green-500' : 'bg-primary';
-
-    return (
-        <Animated.View style={{ transform: [{ scale: scaleAnim }] }}>
-            <Pressable
-                testID={`secret-card-${item.id}`}
-                className={`bg-white rounded-lg mb-2 shadow-lg overflow-hidden ${isSyncing ? 'opacity-60' : ''}`}
-                disabled={isSyncing}
-                onPress={onPress}
-                onPressIn={handlePressIn}
-                onPressOut={handlePressOut}
-            >
-                {/* Left accent line */}
-                <View className={`absolute left-0 top-0 bottom-0 w-1 ${accentColor}`} />
-                
-                {/* Card content with left padding for accent */}
-                <View className="p-4 pl-5">
-                {/* Title row with badges */}
-                <View className="flex-row items-center">
-                    <View className="flex-row items-center flex-1 mr-2">
-                        {!isLocked && item.type === 'file' && item.fileExtension && (
-                            <FileTypeBadge extension={item.fileExtension} variant="badge" />
-                        )}
-                        <Text className={`text-lg font-bold flex-1 ${isLocked ? 'text-gray-400' : 'text-text'}`} numberOfLines={1}>
-                            {isLocked
-                                ? t('secrets.lockedSecret')
-                                : (item.subject || (item.type === 'file' && item.fileExtension
-                                    ? t('secrets.fileTypeGeneric', { ext: item.fileExtension.toUpperCase() })
-                                    : t('secrets.untitled')))}
-                        </Text>
-                    </View>
-                    {/* Badges */}
-                    <View className="flex-row items-center ml-2">
-                        {isSyncing && (
-                            <View testID="syncing-badge" className="bg-blue-100 rounded-full px-2 py-1 flex-row items-center">
-                                <ActivityIndicator size={10} color="#3B82F6" />
-                                <Text className="text-blue-600 text-xs ml-1 font-medium">
-                                    {t('common.saving')}
-                                </Text>
-                            </View>
-                        )}
-                        {isLocked && !isSyncing && (
-                            <View testID="locked-badge" className="bg-amber-100 rounded-full px-2 py-1 flex-row items-center">
-                                <Ionicons name="lock-closed" size={12} color="#F59E0B" />
-                                <Text className="text-amber-600 text-xs ml-1 font-medium">
-                                    {t('secrets.locked')}
-                                </Text>
-                            </View>
-                        )}
-                        {isShared && !isLocked && !isSyncing && (
-                            <View testID="shared-badge" className="bg-green-100 rounded-full px-2 py-1 flex-row items-center">
-                                <Ionicons name="people" size={12} color="#059669" />
-                                <Text className="text-green-700 text-xs ml-1 font-medium">
-                                    {t('secrets.shared')}
-                                </Text>
-                            </View>
-                        )}
-                    </View>
-                </View>
-
-                {/* Ownership row - always visible */}
-                <View className="flex-row items-center justify-between mt-3">
-                    <View className="flex-row items-center">
-                        {isLocked ? (
-                            <Text className="text-sm text-gray-400">
-                                {t('secrets.lockedDescription')}
-                            </Text>
-                        ) : (
-                            <>
-                                <Ionicons
-                                    name="person"
-                                    size={14}
-                                    color="#6B7280"
-                                />
-                                <Text className="text-sm ml-1 text-text-secondary">
-                                    {item.isOwner ? t('secrets.ownerYou') : item.ownerEmail}
-                                </Text>
-                            </>
-                        )}
-                    </View>
-                    <View className="flex-row items-center">
-                        <Ionicons name="time-outline" size={14} color={isLocked ? '#D1D5DB' : '#9CA3AF'} />
-                        <Text className={`text-sm ml-1 ${isLocked ? 'text-gray-300' : 'text-text-secondary'}`}>
-                            {formatDate(item.createdAt)}
-                        </Text>
-                    </View>
-                </View>
-                </View>
-            </Pressable>
-        </Animated.View>
+        <>
+            <DeletionWarningBanner />
+            <PendingSharesBanner />
+            <KeyCreationBanner />
+            <RecoveryBanner />
+        </>
     );
 }
 
 export default function SecretsListScreen() {
     const { t } = useTranslation();
-    const insets = useSafeAreaInsets();
-    const { user, needsRecovery, needsKeyCreation, privateKeyHash, refreshKeyStatus } = useAuth();
+    const { user, privateKeyHash, refreshKeyStatus } = useAuth();
     const { secrets, setSecrets, setPendingSharesCount, pendingDeleteIds, needsRefresh, clearNeedsRefresh } = useSecrets();
-    const { status } = useSubscription();
+    const { handleCreatePress } = useCreateSecret();
     const [isLoading, setIsLoading] = useState(true);
     const [isRefreshing, setIsRefreshing] = useState(false);
     const [error, setError] = useState<string | null>(null);
@@ -240,7 +80,7 @@ export default function SecretsListScreen() {
             setCursor(data.nextCursor);
             setHasMore(!!data.nextCursor);
         } catch (err) {
-            setError(err instanceof Error ? err.message : t('common.error'));
+            setError(t('common.error'));
         } finally {
             setIsLoading(false);
             setIsRefreshing(false);
@@ -356,30 +196,6 @@ export default function SecretsListScreen() {
 
     const formatDateLocal = (dateString: string) => formatDate(dateString, t('common.yesterday'));
 
-    // Navigate to create - checks subscription, then key status
-    const handleCreatePress = useCallback(() => {
-        if (!user?.id) return;
-
-        const hasAccess = status === 'trial' || status === 'active' || status === 'grace_period';
-        console.log('[SecretsIndex] handleCreatePress - status:', status, 'hasAccess:', hasAccess);
-        if (!hasAccess) {
-            router.push('/(app)/paywall' as Href);
-            return;
-        }
-
-        if (needsKeyCreation) {
-            router.push('/(app)/secrets/create-key');
-            return;
-        }
-
-        if (needsRecovery) {
-            router.push('/(app)/secrets/recover');
-            return;
-        }
-
-        router.push('/(app)/secrets/create' as Href);
-    }, [user?.id, status, needsKeyCreation, needsRecovery]);
-
     const renderFooter = () => {
         if (!isLoadingMore) return null;
         return (
@@ -389,21 +205,10 @@ export default function SecretsListScreen() {
         );
     };
 
-    // Banners component - used in both empty and list states
-    // Each banner handles its own visibility internally
-    const Banners = () => (
-        <>
-            <DeletionWarningBanner />
-            <PendingSharesBanner />
-            <KeyCreationBanner />
-            <RecoveryBanner />
-        </>
-    );
-
     if (isLoading && secrets.length === 0) {
         return (
             <View className="flex-1 bg-background">
-                <SkeletonList />
+                <SecretsListSkeleton />
             </View>
         );
     }
@@ -424,47 +229,22 @@ export default function SecretsListScreen() {
 
     return (
         <View testID="secrets-home-screen" className="flex-1 bg-background">
-            {secrets.length === 0 && !isLoading && !searchQuery ? (
-                <FlatList
-                    data={[]}
-                    renderItem={() => null}
-                    refreshControl={
-                        <RefreshControl refreshing={isRefreshing} onRefresh={onRefresh} />
-                    }
-                    contentContainerStyle={{ flexGrow: 1 }}
-                    ListHeaderComponent={
-                        <View className="p-4">
-                            <Banners />
-                        </View>
-                    }
-                    ListEmptyComponent={
-                        <View className="flex-1 items-center justify-center p-6">
-                            <EmptyState
-                                icon="lock-closed-outline"
-                                title={t('secrets.noSecrets')}
-                                subtitle={t('secrets.noSecretsDesc')}
-                                action={{
-                                    label: t('secrets.createButton'),
-                                    onPress: handleCreatePress,
-                                    testID: 'create-secret-button',
-                                }}
-                            />
-                        </View>
-                    }
-                />
-            ) : (
-                <FlatList
-                    data={secrets}
-                    keyExtractor={(item) => item.id}
-                    refreshControl={
-                        <RefreshControl refreshing={isRefreshing} onRefresh={onRefresh} />
-                    }
-                    contentContainerStyle={{ padding: 16 }}
-                    ListHeaderComponent={
-                        <View className="mb-4">
-                            <Banners />
-
-                            {/* Search */}
+            <FlatList
+                data={secrets}
+                keyExtractor={(item) => item.id}
+                contentInsetAdjustmentBehavior="automatic"
+                refreshControl={
+                    <RefreshControl refreshing={isRefreshing} onRefresh={onRefresh} />
+                }
+                contentContainerStyle={
+                    secrets.length === 0 && !searchQuery
+                        ? { flexGrow: 1, padding: 16 }
+                        : { padding: 16 }
+                }
+                ListHeaderComponent={
+                    <View className="mb-4">
+                        <Banners />
+                        {(secrets.length > 0 || searchQuery) && (
                             <View className="flex-row items-center bg-white rounded-xl border border-gray-200 px-3">
                                 <Ionicons name="search" size={20} color="#9CA3AF" />
                                 <TextInput
@@ -482,48 +262,49 @@ export default function SecretsListScreen() {
                                     </Pressable>
                                 )}
                             </View>
-                        </View>
-                    }
-                    ListEmptyComponent={
-                        searchQuery ? (
-                            <EmptyState
-                                icon="search-outline"
-                                title={t('secrets.noResults')}
-                            />
-                        ) : null
-                    }
-                    renderItem={({ item }) => (
-                        <SecretCard
-                            item={item}
-                            onPress={() => {
-                                if (item.id.startsWith('temp-')) return;
-                                if (item.isLocked) {
-                                    setShowLockedModal(true);
-                                    return;
-                                }
-                                router.push(`/(app)/secrets/${item.id}` as Href);
-                            }}
-                            formatDate={formatDateLocal}
-                            t={t}
+                        )}
+                    </View>
+                }
+                ListEmptyComponent={
+                    searchQuery ? (
+                        <EmptyState
+                            icon="search-outline"
+                            title={t('secrets.noResults')}
                         />
-                    )}
-                    onEndReached={loadMore}
-                    onEndReachedThreshold={0.5}
-                    ListFooterComponent={renderFooter}
-                />
-            )}
-
-            {/* FAB for creating new secret */}
-            {(secrets.length > 0 || searchQuery) && (
-                <Pressable
-                    testID="fab-create-secret"
-                    style={{ bottom: 24 + insets.bottom, right: 24 }}
-                    className="absolute bg-primary w-14 h-14 rounded-full items-center justify-center shadow-lg"
-                    onPress={handleCreatePress}
-                >
-                    <Ionicons name="add" size={28} color="white" />
-                </Pressable>
-            )}
+                    ) : !isLoading ? (
+                        <View className="flex-1 items-center justify-center p-6">
+                            <EmptyState
+                                icon="lock-closed-outline"
+                                title={t('secrets.noSecrets')}
+                                subtitle={t('secrets.noSecretsDesc')}
+                                action={{
+                                    label: t('secrets.createButton'),
+                                    onPress: handleCreatePress,
+                                    testID: 'create-secret-button',
+                                }}
+                            />
+                        </View>
+                    ) : null
+                }
+                renderItem={({ item }) => (
+                    <SecretCard
+                        item={item}
+                        onPress={() => {
+                            if (item.id.startsWith('temp-')) return;
+                            if (item.isLocked) {
+                                setShowLockedModal(true);
+                                return;
+                            }
+                            router.push(`/(app)/secrets/${item.id}` as Href);
+                        }}
+                        formatDate={formatDateLocal}
+                        t={t}
+                    />
+                )}
+                onEndReached={loadMore}
+                onEndReachedThreshold={0.5}
+                ListFooterComponent={renderFooter}
+            />
 
             <LockedSecretModal
                 visible={showLockedModal}

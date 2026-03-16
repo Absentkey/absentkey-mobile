@@ -24,7 +24,6 @@ type PlanType = 'monthly' | 'yearly';
 export default function PaywallScreen() {
     const { t } = useTranslation();
     const {
-        isLoading,
         offerings,
         configError,
         packagesAvailable,
@@ -70,12 +69,12 @@ export default function PaywallScreen() {
         }
     };
 
-    // Redirect to error screen if config error or no offerings/packages
+    // Redirect to error screen only on actual configuration errors
     useEffect(() => {
-        if (!isLoading && (configError || !offerings || !packagesAvailable)) {
+        if (configError) {
             router.replace('/(app)/paywall/error');
         }
-    }, [isLoading, configError, offerings, packagesAvailable]);
+    }, [configError]);
 
     const handlePurchase = async () => {
         if (!selectedPackage || isPurchasing) return;
@@ -135,8 +134,8 @@ export default function PaywallScreen() {
         Linking.openURL('https://absentkey.com/en/privacy-policy');
     };
 
-    // Loading state
-    if (isLoading) {
+    // Wait for offerings from RevenueCat before rendering plans
+    if (!offerings || !packagesAvailable) {
         return (
             <SafeAreaView className="flex-1 bg-background" edges={['bottom']}>
                 <View className="flex-1 items-center justify-center">

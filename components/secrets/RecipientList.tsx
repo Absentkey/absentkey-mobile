@@ -1,5 +1,6 @@
 import { EmptyState } from '@/components/ui/EmptyState';
 import { type Recipient } from '@/lib/api/core';
+import { MAX_RECIPIENTS_PER_SECRET } from '@absentkey/shared/recipient';
 import { Ionicons } from '@expo/vector-icons';
 import { ActivityIndicator, Pressable, Text, View } from 'react-native';
 
@@ -46,6 +47,8 @@ export function RecipientList({
 }: RecipientListProps) {
     if (!isOwner) return null;
 
+    const isAtLimit = recipients.length >= MAX_RECIPIENTS_PER_SECRET;
+
     return (
         <View className="mt-8">
             <View className="flex-row items-center justify-between mb-3">
@@ -54,20 +57,26 @@ export function RecipientList({
                         {t('recipients.title')}
                     </Text>
                     <Text className="text-xs text-text-muted ml-2">
-                        ({recipients.length})
+                        ({recipients.length}/{MAX_RECIPIENTS_PER_SECRET})
                     </Text>
                 </View>
                 <Pressable
                     testID="add-recipient-link"
-                    className="flex-row items-center bg-primary/10 px-3 py-1.5 rounded-full"
+                    className={`flex-row items-center px-3 py-1.5 rounded-full ${isAtLimit ? 'bg-gray-100' : 'bg-primary/10'}`}
                     onPress={onAddRecipient}
+                    disabled={isAtLimit}
                 >
-                    <Ionicons name="person-add" size={16} color="#1E3A5F" />
-                    <Text className="text-primary text-sm font-medium ml-1">
+                    <Ionicons name="person-add" size={16} color={isAtLimit ? '#9CA3AF' : '#1E3A5F'} />
+                    <Text className={`text-sm font-medium ml-1 ${isAtLimit ? 'text-text-muted' : 'text-primary'}`}>
                         {t('recipients.add')}
                     </Text>
                 </Pressable>
             </View>
+            {isAtLimit && (
+                <Text className="text-xs text-text-muted mb-2">
+                    {t('recipients.limitReached', { max: MAX_RECIPIENTS_PER_SECRET })}
+                </Text>
+            )}
 
             {isLoading ? (
                 <View className="bg-white rounded-lg p-4 border border-gray-100 items-center">

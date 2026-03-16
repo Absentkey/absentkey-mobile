@@ -36,6 +36,14 @@ const tr: Translations = {
         day: "gün",
         /** "days" - plural unit label for timeout display */
         days: "gün",
+        /** "hour" - singular unit label for time remaining display */
+        hour: "saat",
+        /** "hours" - plural unit label for time remaining display */
+        hours: "saat",
+        /** "minute" - singular unit label for time remaining display */
+        minute: "dakika",
+        /** "minutes" - plural unit label for time remaining display */
+        minutes: "dakika",
         /** "Saving" - shown during save operations */
         saving: "Kaydediliyor",
         /** "Expired" - status label for expired requests/shares */
@@ -95,13 +103,29 @@ const tr: Translations = {
         /** "Your secrets are encrypted on your device. Only you hold the keys." - subtitle on registration screen */
         createYourVaultSubtitle: "Sırların cihazında şifrelenir. Anahtarlar sadece sende.",
         /** "Sign in to access your secure vault." - subtitle on login screen */
-        loginSubtitle: "Güvenli kasanıza erişmek için giriş yapın."
+        loginSubtitle: "Güvenli kasanıza erişmek için giriş yapın.",
+        /** "Continue" - email continue button on auth screen */
+        continueWithEmail: "Devam Et",
+        /** "Continue with Google" - Google sign in button label */
+        continueWithGoogle: "Google ile Devam Et",
+        /** "Continue with Apple" - Apple sign in button label */
+        continueWithApple: "Apple ile Devam Et",
+        /** "or" - divider text between social and email auth options */
+        orDivider: "veya",
+        /** "Enter your password" - password input placeholder on login screen */
+        enterYourPassword: "Şifrenizi girin",
+        /** "Email" - short email label for auth input */
+        emailLabel: "E-posta"
     },
     verify: {
         /** "Verify Email" - screen title and header for email verification */
         title: "E-postayı Doğrula",
         /** "We sent a 6-digit code to {{email}}." - subtitle with user's email interpolated */
         subtitle: "{{email}} adresine 6 haneli bir kod gönderdik.",
+        /** "Verify Device" - screen title for login OTP verification */
+        loginTitle: "Cihazı Doğrula",
+        /** "We sent a verification code to {{email}} to confirm this device." - login OTP subtitle */
+        loginSubtitle: "Bu cihazı doğrulamak için {{email}} adresine bir kod gönderdik.",
         /** "000000" - input placeholder for the 6-digit verification code */
         placeholder: "000000",
         /** "Verify Email" - submit button on verification screen (currently unused) */
@@ -111,7 +135,9 @@ const tr: Translations = {
         /** "Resend in {{seconds}}s" - countdown text before resend is available */
         resendIn: "{{seconds}}sn içinde tekrar gönder",
         /** "Email verified successfully." - success message after verification (currently unused) */
-        success: "E-posta başarıyla doğrulandı."
+        success: "E-posta başarıyla doğrulandı.",
+        /** "Wrong email?" - link button to go back and correct the email address */
+        wrongEmail: "E-postayı yanlış mı girdin?"
     },
     recovery: {
         /** "Your Recovery Key" - screen title when showing the 12-word recovery key */
@@ -189,7 +215,13 @@ const tr: Translations = {
         /** "Create New Key" - confirm button in the new key modal */
         newKeyModalConfirm: "Yeni Anahtar Oluştur",
         /** "Encryption initialization failed. Please try again." - crypto system error */
-        cryptoError: "Şifreleme başlatılamadı. Lütfen tekrar deneyin."
+        cryptoError: "Şifreleme başlatılamadı. Lütfen tekrar deneyin.",
+        /** "Leave Key Setup?" - exit confirmation dialog title */
+        exitTitle: "Anahtar Kurulumundan Çıkılsın mı?",
+        /** "Your recovery key won't be saved and you'll need to start over." - exit confirmation message */
+        exitMessage: "Kurtarma anahtarınız kaydedilmeyecek ve baştan başlamanız gerekecek.",
+        /** "Leave" - exit confirmation button */
+        exitConfirm: "Çık",
     },
     forgotPassword: {
         /** "Forgot Password" - screen title and header for forgot password flow */
@@ -266,6 +298,8 @@ const tr: Translations = {
         INVALID_TOKEN: "Oturum süresi doldu. Lütfen tekrar giriş yapın.",
         /** "Session expired. Please sign in again." - API error for revoked JWT token */
         TOKEN_REVOKED: "Oturum süresi doldu. Lütfen tekrar giriş yapın.",
+        /** "Verification required. Check your email." - API error when login OTP is needed */
+        LOGIN_VERIFICATION_REQUIRED: "Doğrulama gerekli. E-postanızı kontrol edin.",
         /** "Invalid verification code" - API error for wrong verification code */
         INVALID_CODE: "Geçersiz doğrulama kodu",
         /** "Code expired. Request a new one." - API error for expired verification code */
@@ -322,6 +356,16 @@ const tr: Translations = {
         PAYLOAD_TOO_LARGE: "Dosya yüklemek için çok büyük",
         /** "Storage limit reached. Delete some secrets to free up space." - API error for quota exceeded */
         STORAGE_LIMIT_EXCEEDED: "Depolama limiti aşıldı. Yer açmak için bazı sırları silin.",
+        /** "You can share a secret with up to 5 people." - API error when recipient limit is reached */
+        RECIPIENT_LIMIT_EXCEEDED: "Bir sırrı en fazla 5 kişiyle paylaşabilirsiniz.",
+        /** "An account with this email already exists. Please sign in with your password." - error when social login finds existing email account */
+        ACCOUNT_EXISTS_EMAIL: "Bu e-posta ile zaten bir hesap var. Lütfen şifrenizle giriş yapın.",
+        /** "This account uses {{provider}} Sign In. Please use the {{provider}} button." - error when email login finds social account */
+        ACCOUNT_EXISTS_SOCIAL: "Bu hesap {{provider}} ile giriş yapıyor. Lütfen {{provider}} butonunu kullanın.",
+        /** "Social sign in failed. Please try again." - error when social token validation fails */
+        INVALID_SOCIAL_TOKEN: "Sosyal giriş başarısız oldu. Lütfen tekrar deneyin.",
+        /** "Could not get email from your account. Please try a different sign in method." - error when social provider doesn't return email */
+        SOCIAL_EMAIL_MISSING: "Hesabınızdan e-posta alınamadı. Lütfen farklı bir giriş yöntemi deneyin.",
     },
     recipients: {
         /** "Recipients" - section title in secret detail for the recipient list */
@@ -443,7 +487,9 @@ const tr: Translations = {
         /** "Set a specific number of days" - description for custom timeout option */
         timeoutCustomDesc: "Belirli bir gün sayısı belirleyin",
         /** "Number of days" - label for custom days input field */
-        timeoutCustomDays: "Gün sayısı"
+        timeoutCustomDays: "Gün sayısı",
+        /** "Recipient limit reached ({{max}} max)." - hint shown when recipient limit is reached */
+        limitReached: "Alıcı sınırına ulaşıldı (en fazla {{max}})."
     },
     settings: {
         /** "Settings" - main settings screen title and navigation header */
@@ -508,7 +554,7 @@ const tr: Translations = {
             free: "Ücretsiz",
             /** "Upgrade to create and share secrets" - description for free plan users */
             freeDescription: "Sır oluşturmak ve paylaşmak için yükseltin",
-            /** "{{days}}d left" - trial countdown label (e.g. "5d left") */
+            /** "{{days}} days left" - trial countdown label (e.g. "5 days left") */
             trialDays: "{{days}} gün kaldı",
             /** "Trial ends in {{days}} days" - trial description */
             trialDescription: "Deneme {{days}} gün içinde bitiyor",
@@ -634,7 +680,7 @@ const tr: Translations = {
         /** "{{time}} remaining" - countdown display for request timeout (currently unused) */
         timeRemaining: "{{time}} kaldı",
         /** "Auto-approves in {{time}}" - auto-approval countdown display */
-        autoApproveIn: "{{time}} içinde otomatik onaylanır",
+        autoApproveIn: "{{time}} sonunda otomatik onaylanacak",
         /** "Auto-approved" - status when request was auto-approved by timeout (currently unused) */
         autoApproved: "Otomatik onaylandı",
         /** "Immediate access" - label for zero-timeout requests (currently unused) */
@@ -681,6 +727,12 @@ const tr: Translations = {
         resolvedByRecipient: "Sizin tarafınızdan",
         /** "Immediate" - resolution method label for zero-timeout (currently unused) */
         resolvedByImmediate: "Anında",
+        /** "Revoked by owner" - resolution label when owner revokes recipient access */
+        resolvedByOwner_revoked: "Sahibi tarafından iptal edildi",
+        /** "Declined by recipient" - resolution label when recipient declines the share */
+        resolvedByRecipient_declined: "Alıcı tarafından reddedildi",
+        /** "Recipient left" - resolution label when recipient deletes their account */
+        resolvedByRecipient_left: "Alıcı ayrıldı",
         /** "Secret" - label for the secret field in request detail (currently unused) */
         secretSubject: "Sır",
         /** "Recipient" - label for the recipient field in request detail */
@@ -702,7 +754,13 @@ const tr: Translations = {
         /** "If the owner does not respond, access will be granted automatically." - timeout warning for recipients */
         timeoutWarningRecipient: "Sahip yanıt vermezse, erişim otomatik olarak verilecektir.",
         /** "Secret Content" - heading for the decrypted secret content section */
-        secretContent: "Sır İçeriği"
+        secretContent: "Sır İçeriği",
+        /** "wants access to" - connecting phrase in request detail header between email and secret name */
+        requestsAccessTo: "erişmek istiyor:",
+        /** "You requested access to" - header for outgoing request detail */
+        youRequestedAccessTo: "Erişim talep ettiniz:",
+        /** "auto-approves in" - label below the countdown timer */
+        autoApproveLabel: "otomatik onay:"
     },
     secrets: {
         /** "Secrets" - main tab/screen title for the secrets list */
@@ -725,6 +783,8 @@ const tr: Translations = {
         subject: "Konu",
         /** "e.g., Bank Password" - placeholder for subject input field */
         subjectPlaceholder: "Örn: Banka Şifresi",
+        /** "optional" - label indicating subject field is optional */
+        subjectOptional: "opsiyonel",
         /** "This is NOT encrypted. Do not put sensitive data here." - warning about unencrypted subject */
         subjectWarning: "Bu alan şifrelenmez. Hassas bilgi girmeyin.",
         /** "Secret Content" - label for the encrypted content section */
@@ -855,10 +915,22 @@ const tr: Translations = {
         filePickerChange: 'Dosyayı Değiştir',
         /** "File selected" - confirmation text after file is selected */
         filePickerSelected: 'Dosya seçildi',
+        /** "Photo Gallery" - action sheet option to pick from photo gallery */
+        pickFromGallery: 'Fotoğraf Galerisi',
+        /** "Browse Files" - action sheet option to pick from file system */
+        pickFromFiles: 'Dosyalara Göz At',
         /** "File too large" - error title for oversized files (currently unused, fileTooLargeMessage is used) */
         fileTooLarge: 'Dosya çok büyük',
         /** "Maximum file size is {{maxSize}}" - error message with size limit */
         fileTooLargeMessage: 'Maksimum dosya boyutu {{maxSize}}',
+        /** "Current File" - label showing the currently attached file on edit screen */
+        currentFile: 'Mevcut Dosya',
+        /** "Replace File" - button to pick a new file to replace the current one */
+        replaceFile: 'Dosyayı Değiştir',
+        /** "New file selected" - confirmation after picking a replacement file */
+        newFileSelected: 'Yeni dosya seçildi',
+        /** "Photo access denied. Enable it in Settings." - error when photo library permission is denied */
+        photoPermissionDenied: 'Fotoğraf erişimi reddedildi. Ayarlar\'dan etkinleştirin.',
         /** "{{ext}} File" - auto-generated subject based on file extension (e.g. "PDF File") */
         fileTypeGeneric: '{{ext}} Dosyası',
         /** "Modified {{date}}" - last modified date display in secret detail */
@@ -873,6 +945,8 @@ const tr: Translations = {
         filePreviewTruncated: 'Dosya kısaltıldı. Tam içeriği görmek için paylaşın.',
         /** "Page {{current}} of {{total}}" - pagination label in PDF viewer */
         pdfPage: 'Sayfa {{current}} / {{total}}',
+        /** "Shared file" - fallback name for shared files without a filename */
+        shareFileFallbackName: 'Paylaşılan dosya',
     },
     notifications: {
         /** "Notifications" - screen title (currently not rendered in UI) */
@@ -954,7 +1028,17 @@ const tr: Translations = {
         /** "Not you?" - link text to switch accounts */
         notYou: "Siz değil misiniz?",
         /** "Sign out" - button to sign out from welcome-back screen */
-        switchAccount: "Çıkış yap"
+        switchAccount: "Çıkış yap",
+        /** "Sign in with {{provider}}" - social provider sign in prompt on welcome-back screen */
+        signInWith: "{{provider}} ile giriş yap",
+        /** "Enable Biometric Unlock?" - biometric setup prompt title after social login */
+        enableBiometricTitle: "Biyometrik Kilit Açma Etkinleştirilsin mi?",
+        /** "Use biometric authentication for faster access next time." - biometric setup prompt message */
+        enableBiometricMessage: "Bir sonraki girişte daha hızlı erişim için biyometrik kimlik doğrulama kullanın.",
+        /** "Enable" - confirm button for biometric setup prompt */
+        enableBiometricConfirm: "Etkinleştir",
+        /** "Not now" - skip button for biometric setup prompt */
+        enableBiometricSkip: "Şimdi değil"
     },
     deleteAccount: {
         /** "Delete Account" - button label in settings (currently unused, screenTitle is used) */

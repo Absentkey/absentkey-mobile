@@ -97,6 +97,10 @@ export default function CompleteSharingScreen() {
             const escrowKey = encryptEscrowKey(contentKey, recipientPublicKey, privateKey);
             const encryptedEscrowKey = toBase64(escrowKey);
 
+            // Wipe key material
+            contentKey.fill(0);
+            privateKey.fill(0);
+
             // 6. Send to server
             await setRecipientEscrow(secretId, recipientId, encryptedEscrowKey);
 
@@ -123,8 +127,8 @@ export default function CompleteSharingScreen() {
     if (status === 'success') {
         return (
             <View testID="sharing-complete-screen" className="flex-1 bg-background items-center justify-center p-6">
-                <View className="bg-green-100 rounded-full p-6 mb-4">
-                    <Ionicons name="checkmark-circle" size={64} color="#10B981" />
+                <View className="bg-green-50 rounded-full p-4 mb-5">
+                    <Ionicons name="checkmark-circle" size={32} color="#16A34A" />
                 </View>
                 <Text testID="sharing-complete-text" className="text-2xl font-bold text-text text-center mb-2">
                     {t('recipients.sharingComplete')}
@@ -150,61 +154,65 @@ export default function CompleteSharingScreen() {
 
     // Ready state or Error state with retry
     return (
-        <View className="flex-1 bg-background p-6" style={{ paddingBottom: Math.max(insets.bottom, 16) }}>
-            {/* Header */}
-            <View className="items-center mt-8 mb-8">
-                <View className="bg-blue-100 rounded-full p-4 mb-4">
-                    <Ionicons name="key" size={48} color="#3B82F6" />
-                </View>
-                <Text className="text-text-secondary text-center">
-                    {t('recipients.completeSharingDescription', { email: decodedEmail })}
-                </Text>
-            </View>
+        <View className="flex-1 bg-background" style={{ paddingBottom: Math.max(insets.bottom, 16) }}>
+            <View className="p-4 flex-1">
+                {/* Error message */}
+                {error && (
+                    <View className="bg-red-50 rounded-xl border border-red-200 p-4 mb-4 flex-row items-start">
+                        <Ionicons name="alert-circle" size={20} color="#DC2626" />
+                        <Text className="text-red-700 ml-2 flex-1">{error}</Text>
+                    </View>
+                )}
 
-            {/* Error message */}
-            {error && (
-                <View className="bg-red-50 p-4 rounded-xl mb-6 flex-row items-start">
-                    <Ionicons name="alert-circle" size={20} color="#EF4444" />
-                    <Text className="text-red-600 ml-2 flex-1">{error}</Text>
-                </View>
-            )}
+                {/* Hero -- key icon + sentence */}
+                <View className="items-center mt-6 mb-8">
+                    <View className="bg-primary/10 rounded-full p-4 mb-5">
+                        <Ionicons name="key" size={32} color="#1E3A5F" />
+                    </View>
 
-            {/* Info box */}
-            <View className="bg-blue-50 p-4 rounded-xl mb-8">
-                <View className="flex-row items-start">
-                    <Ionicons name="shield-checkmark" size={20} color="#3B82F6" />
-                    <View className="ml-3 flex-1">
-                        <Text className="text-blue-800 font-medium mb-1">
+                    <Text className="text-lg text-text-secondary text-center leading-7 px-2">
+                        {t('recipients.completeSharingDescription', { email: decodedEmail })}
+                    </Text>
+                </View>
+
+                {/* Info banner */}
+                <View className="bg-amber-50 rounded-xl border border-amber-200 p-4 mb-4">
+                    <View className="flex-row items-center">
+                        <Ionicons name="shield-checkmark" size={20} color="#D97706" />
+                        <Text className="ml-2 font-semibold text-amber-700">
                             {t('recipients.e2eInfo')}
                         </Text>
-                        <Text className="text-blue-700 text-sm">
-                            {t('recipients.e2eInfoDescription')}
-                        </Text>
                     </View>
+                    <Text className="text-amber-600 text-sm mt-2">
+                        {t('recipients.e2eInfoDescription')}
+                    </Text>
                 </View>
-            </View>
 
-            {/* Action buttons */}
-            <View className="flex-1 justify-end">
-                <Pressable
-                    testID="complete-sharing-button"
-                    className="bg-primary rounded-xl p-4 items-center flex-row justify-center mb-4"
-                    onPress={handleCompleteSharing}
-                >
-                    <Ionicons name="lock-closed" size={20} color="white" />
-                    <Text className="text-white font-semibold text-lg ml-2">
-                        {t('recipients.completeSharing')}
-                    </Text>
-                </Pressable>
+                {/* Spacer */}
+                <View className="flex-1 min-h-[40px]" />
 
-                <Pressable
-                    className="rounded-xl p-4 items-center"
-                    onPress={() => router.back()}
-                >
-                    <Text className="text-text-secondary font-medium">
-                        {t('common.cancel')}
-                    </Text>
-                </Pressable>
+                {/* Actions */}
+                <View className="gap-3">
+                    <Pressable
+                        testID="complete-sharing-button"
+                        className="bg-primary rounded-xl py-4 items-center flex-row justify-center"
+                        onPress={handleCompleteSharing}
+                    >
+                        <Ionicons name="lock-closed" size={20} color="white" />
+                        <Text className="text-white font-semibold text-lg ml-2">
+                            {t('recipients.completeSharing')}
+                        </Text>
+                    </Pressable>
+
+                    <Pressable
+                        className="rounded-xl py-4 items-center"
+                        onPress={() => router.back()}
+                    >
+                        <Text className="text-text-secondary font-medium">
+                            {t('common.cancel')}
+                        </Text>
+                    </Pressable>
+                </View>
             </View>
         </View>
     );

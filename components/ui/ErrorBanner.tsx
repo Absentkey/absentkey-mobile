@@ -32,11 +32,11 @@ export function DismissibleErrorBanner({ error, onDismiss }: DismissibleErrorBan
     if (!error) return null;
 
     return (
-        <View className="bg-red-50 rounded-xl p-3 mb-4 flex-row items-center">
-            <Ionicons name="alert-circle" size={20} color="#EF4444" />
-            <Text className="text-red-600 ml-2 flex-1">{error}</Text>
+        <View className="bg-destructive/10 rounded-xl p-3 mb-4 flex-row items-center">
+            <Ionicons name="alert-circle" size={20} color="#C23B3B" />
+            <Text className="text-destructive ml-2 flex-1">{error}</Text>
             <Pressable onPress={onDismiss} hitSlop={8}>
-                <Ionicons name="close" size={18} color="#EF4444" />
+                <Ionicons name="close" size={18} color="#C23B3B" />
             </Pressable>
         </View>
     );

@@ -4,7 +4,6 @@ import { FullScreenError } from '@/components/ui/FullScreenError';
 import { SkeletonBox } from '@/components/ui/SkeletonBox';
 import { RecipientList } from '@/components/secrets/RecipientList';
 import { SecretContentPanel } from '@/components/secrets/SecretContentPanel';
-import { useSubscription } from '@/context/subscription-context';
 import { useSecretDetail } from '@/hooks/useSecretDetail';
 import { useSecretActions } from '@/hooks/useSecretActions';
 import { FileTypeBadge } from '@/components/ui/FileTypeBadge';
@@ -60,7 +59,6 @@ function SecretDetailSkeleton() {
 export default function SecretDetailScreen() {
     const { t } = useTranslation();
     const insets = useSafeAreaInsets();
-    const { status } = useSubscription();
     const { id } = useLocalSearchParams<{ id: string }>();
     const [showEncryptionInfo, setShowEncryptionInfo] = useState(false);
 
@@ -224,11 +222,6 @@ export default function SecretDetailScreen() {
                     }}
                     onRemoveRecipient={(recipient) => actions.handleRemoveRecipient(recipient)}
                     onAddRecipient={() => {
-                        const hasAccess = status === 'trial' || status === 'active' || status === 'grace_period';
-                        if (!hasAccess) {
-                            router.push('/(app)/paywall');
-                            return;
-                        }
                         router.push(`/(app)/secrets/add-recipient?secretId=${id}`);
                     }}
                     t={t}
@@ -239,6 +232,8 @@ export default function SecretDetailScreen() {
                     <Pressable
                         className="mt-8 bg-primary/10 rounded-xl p-4 flex-row items-center justify-center"
                         onPress={() => router.push(`/(app)/secrets/edit?id=${id}`)}
+                        accessibilityRole="button"
+                        accessibilityLabel={t('secrets.edit')}
                     >
                         <Ionicons name="pencil" size={20} color="#1E3A5F" />
                         <Text className="text-primary font-semibold ml-2">{t('secrets.edit')}</Text>
@@ -250,6 +245,8 @@ export default function SecretDetailScreen() {
                     <Pressable
                         className="mt-4 bg-red-50 rounded-xl p-4 flex-row items-center justify-center mb-8"
                         onPress={() => actions.setShowDeleteConfirm(true)}
+                        accessibilityRole="button"
+                        accessibilityLabel={t('secrets.delete')}
                     >
                         <Ionicons name="trash-outline" size={20} color="#EF4444" />
                         <Text className="text-red-500 font-semibold ml-2">{t('secrets.delete')}</Text>
@@ -259,6 +256,8 @@ export default function SecretDetailScreen() {
                         testID="leave-secret-button"
                         className="mt-4 bg-red-50 rounded-xl p-4 flex-row items-center justify-center mb-8"
                         onPress={() => actions.setShowLeaveConfirm(true)}
+                        accessibilityRole="button"
+                        accessibilityLabel={t('pendingShares.leave')}
                     >
                         <Ionicons name="exit-outline" size={20} color="#EF4444" />
                         <Text className="text-red-500 font-semibold ml-2">{t('pendingShares.leave')}</Text>

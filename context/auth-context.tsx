@@ -1,8 +1,10 @@
+import { GoogleSignin } from '@react-native-google-signin/google-signin';
 import { router } from 'expo-router';
 import * as SecureStore from 'expo-secure-store';
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import { AppState, type AppStateStatus } from 'react-native';
 import i18n from '../i18n';
+import { checkEmail, socialLogin } from '../lib/api/auth';
 import {
     getBiometricType,
     isBiometricAvailable,
@@ -10,12 +12,14 @@ import {
 } from '../lib/biometric';
 import { env } from '../lib/env';
 import { parseApiError } from '../lib/error-utils';
+import { isShareIntentActive } from '../lib/share-intent-store';
 import {
     getPrivateKeyHash,
     hasKeyPairSetup,
     isBiometricEnabled as checkBiometricEnabled,
     setBiometricEnabled as storeBiometricEnabled,
 } from '../lib/secure-store';
+import { getAppleIdToken, getGoogleIdToken } from '../lib/social-auth';
 import { useSecrets } from './secrets-context';
 
 const { API_URL } = env;
@@ -44,9 +48,12 @@ interface AuthContextType {
     isAuthenticated: boolean; // Independent boolean - false when locked
     hasSession: boolean;
     storedEmail: string | null;
+    pendingVerificationEmail: string | null;
+    pendingLoginEmail: string | null;
     needsRecovery: boolean;
     needsKeyCreation: boolean;
     privateKeyHash: string | null;
+    authProvider: 'email' | 'google' | 'apple' | null;
 
     // Biometric state
     biometricAvailable: boolean;
@@ -57,14 +64,20 @@ interface AuthContextType {
     signIn: (email: string, password: string) => Promise<void>;
     signUp: (email: string, password: string) => Promise<{ userId: string }>;
     verifyEmail: (email: string, code: string) => Promise<AuthTokens>;
+    verifyLogin: (email: string, code: string) => Promise<void>;
     resendCode: (email: string) => Promise<void>;
+    resendLoginCode: (email: string) => Promise<void>;
+    cancelPendingVerification: () => Promise<void>;
     signOut: () => Promise<void>;
     refreshUser: () => Promise<void>;
     refreshKeyStatus: () => Promise<void>;
+    checkEmail: (email: string) => Promise<{ exists: boolean; provider?: 'google' | 'apple' }>;
+    signInWithSocial: (provider: 'google' | 'apple') => Promise<void>;
 
     // Unlock actions
     unlockWithPassword: (password: string) => Promise<void>;
     unlockWithBiometric: () => Promise<void>;
+    unlockWithSocial: (provider: 'google' | 'apple') => Promise<{ needsBiometricNudge: boolean }>;
     lock: () => void;
     unlock: () => void;
 
@@ -92,6 +105,12 @@ async function clearTokens() {
     await SecureStore.deleteItemAsync('refreshToken');
 }
 
+/** Clear pending verification/login state from SecureStore. Exported for testability. */
+export async function clearPendingVerificationState() {
+    await SecureStore.deleteItemAsync('pendingVerificationEmail');
+    await SecureStore.deleteItemAsync('pendingLoginEmail');
+}
+
 async function getAccessToken(): Promise<string | null> {
     return SecureStore.getItemAsync('accessToken');
 }
@@ -107,9 +126,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const [isAuthenticated, setIsAuthenticated] = useState(false); // Independent boolean
     const [hasSession, setHasSession] = useState(false);
     const [storedEmail, setStoredEmail] = useState<string | null>(null);
+    const [pendingVerificationEmail, setPendingVerificationEmail] = useState<string | null>(null);
+    const [pendingLoginEmail, setPendingLoginEmail] = useState<string | null>(null);
     const [needsRecovery, setNeedsRecovery] = useState(false);
     const [needsKeyCreation, setNeedsKeyCreation] = useState(false);
     const [privateKeyHash, setPrivateKeyHash] = useState<string | null>(null);
+    const [authProvider, setAuthProvider] = useState<'email' | 'google' | 'apple' | null>(null);
 
     // Biometric state
     const [biometricAvailable, setBiometricAvailable] = useState(false);
@@ -158,8 +180,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
             if (nextAppState === 'active' && user && isAuthenticated) {
                 const elapsed = Date.now() - backgroundedAt.current;
                 if (elapsed > LOCK_TIMEOUT_MS && biometricEnabledRef.current) {
-                    console.log('[Auth] App was in background for', elapsed, 'ms, locking...');
-                    setIsAuthenticated(false);
+                    if (isShareIntentActive()) {
+                        console.log('[Auth] Share intent active, skipping lock');
+                    } else {
+                        console.log('[Auth] App was in background for', elapsed, 'ms, locking...');
+                        setIsAuthenticated(false);
+                    }
                 }
             }
         }
@@ -230,9 +256,29 @@ export function AuthProvider({ children }: { children: ReactNode }) {
                     biometricEnabledRef.current = enabled;
                 }
 
+                // Load auth provider preference
+                const storedProvider = await SecureStore.getItemAsync('authProvider');
+                if (storedProvider === 'google' || storedProvider === 'apple' || storedProvider === 'email') {
+                    setAuthProvider(storedProvider);
+                }
+
                 setHasSession(true);
                 setStoredEmail(email);
             } else {
+                // Check if user was mid-registration (process killed during OTP wait)
+                const pendingEmail = await SecureStore.getItemAsync('pendingVerificationEmail');
+                if (pendingEmail) {
+                    console.log('[Auth] Pending verification found for:', pendingEmail);
+                    setPendingVerificationEmail(pendingEmail);
+                }
+
+                // Check if user was mid-login-verification (process killed during OTP wait)
+                const pendingLogin = await SecureStore.getItemAsync('pendingLoginEmail');
+                if (pendingLogin) {
+                    console.log('[Auth] Pending login verification found for:', pendingLogin);
+                    setPendingLoginEmail(pendingLogin);
+                }
+
                 console.log('[Auth] No session found, staying on welcome screen');
                 setHasSession(false);
                 setStoredEmail(null);
@@ -261,6 +307,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
 
     async function signIn(email: string, password: string) {
+        // Every /login call requires OTP. The server validates the password
+        // and sends a verification code to the user's email.
         const response = await fetch(`${API_URL}/auth/login`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
@@ -270,8 +318,38 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         const data = await response.json();
 
         if (!response.ok) {
+            const error = parseApiError(data);
+            // LOGIN_VERIFICATION_REQUIRED = password correct, OTP sent
+            if (error.code === 'LOGIN_VERIFICATION_REQUIRED') {
+                await SecureStore.setItemAsync('pendingLoginEmail', email);
+                setPendingLoginEmail(email);
+                router.push({ pathname: '/(auth)/verify', params: { email, mode: 'login' } });
+                return;
+            }
+            throw error;
+        }
+
+        // Server always returns 403 LOGIN_VERIFICATION_REQUIRED for valid credentials.
+        // A 200 here means something unexpected happened.
+        throw new Error('Unexpected response from login endpoint');
+    }
+
+    async function verifyLogin(email: string, code: string) {
+        const response = await fetch(`${API_URL}/auth/verify-login`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ email, code }),
+        });
+
+        const data = await response.json();
+
+        if (!response.ok) {
             throw parseApiError(data);
         }
+
+        // Clear pending login state
+        await SecureStore.deleteItemAsync('pendingLoginEmail');
+        setPendingLoginEmail(null);
 
         await saveTokens(data);
         await SecureStore.setItemAsync('userEmail', email);
@@ -279,19 +357,39 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         const meResponse = await fetch(`${API_URL}/auth/me`, {
             headers: { Authorization: `Bearer ${data.accessToken}` },
         });
-        if (meResponse.ok) {
-            const meData = await meResponse.json();
-            setUser(meData.user);
-            setHasSession(true);
-            setStoredEmail(email);
-            setIsAuthenticated(true);
-            await SecureStore.setItemAsync('lastUserId', meData.user.id);
 
-            // Resolve key status BEFORE navigating so privateKeyHash is available
-            await resolveKeyStatus(meData.user);
+        if (!meResponse.ok) {
+            throw new Error('Failed to fetch user data');
         }
 
-        router.replace('/(app)/secrets');
+        const meData = await meResponse.json();
+        setUser(meData.user);
+        setHasSession(true);
+        setStoredEmail(email);
+        await SecureStore.setItemAsync('lastUserId', meData.user.id);
+        await SecureStore.setItemAsync('authProvider', 'email');
+        setAuthProvider('email');
+
+        // Resolve key status BEFORE setting authenticated — share intent
+        // hook triggers on isAuthenticated and needs needsKeyCreation /
+        // needsRecovery to be resolved first.
+        await resolveKeyStatus(meData.user);
+        setIsAuthenticated(true);
+
+        if (!isShareIntentActive()) router.replace('/(app)/secrets');
+    }
+
+    async function resendLoginCode(email: string) {
+        const response = await fetch(`${API_URL}/auth/resend-login-code`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ email }),
+        });
+
+        if (!response.ok) {
+            const data = await response.json();
+            throw parseApiError(data);
+        }
     }
 
     async function signUp(email: string, password: string): Promise<{ userId: string }> {
@@ -309,6 +407,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
             throw parseApiError(data);
         }
 
+        // Persist email so verify screen survives process kill
+        await SecureStore.setItemAsync('pendingVerificationEmail', email);
+        setPendingVerificationEmail(email);
+
         return { userId: data.userId };
     }
 
@@ -325,6 +427,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
             throw parseApiError(data);
         }
 
+        // Clear pending verification state
+        await SecureStore.deleteItemAsync('pendingVerificationEmail');
+        setPendingVerificationEmail(null);
+
         await saveTokens(data);
         await SecureStore.setItemAsync('userEmail', email);
 
@@ -336,11 +442,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
             setUser(meData.user);
             setHasSession(true);
             setStoredEmail(email);
-            setIsAuthenticated(true);
             await SecureStore.setItemAsync('lastUserId', meData.user.id);
+            await SecureStore.setItemAsync('authProvider', 'email');
+            setAuthProvider('email');
 
-            // Resolve key status BEFORE navigating
+            // Resolve key status BEFORE setting authenticated — share intent
+            // hook triggers on isAuthenticated and needs needsKeyCreation /
+            // needsRecovery to be resolved first.
             await resolveKeyStatus(meData.user);
+            setIsAuthenticated(true);
         }
 
         await new Promise((resolve) => setTimeout(resolve, 500));
@@ -361,44 +471,56 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         }
     }
 
-    // Unlock with password (API re-auth)
-    async function unlockWithPassword(password: string) {
-        if (!storedEmail) {
-            throw new Error('No stored email');
+    // Unlock with password (token refresh only -- same as biometric unlock).
+    // The password field on welcome-back is a local gate; server auth is
+    // handled entirely by the refresh token. No /login call = no OTP triggered.
+    async function unlockWithPassword(_password: string) {
+        // If user is already in memory (locked from background), just unlock.
+        if (user) {
+            console.log('[Auth] User in memory, unlocking without API call');
+            setIsAuthenticated(true);
+            if (!isShareIntentActive()) router.replace('/(app)/secrets');
+            return;
         }
 
-        const response = await fetch(`${API_URL}/auth/login`, {
+        // Cold start -- refresh tokens
+        const refreshTokenValue = await getRefreshToken();
+        if (!refreshTokenValue) {
+            throw new Error('No refresh token');
+        }
+
+        const refreshResponse = await fetch(`${API_URL}/auth/refresh`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ email: storedEmail, password }),
+            body: JSON.stringify({ refreshToken: refreshTokenValue }),
         });
 
-        const data = await response.json();
-
-        if (!response.ok) {
-            throw parseApiError(data);
+        if (!refreshResponse.ok) {
+            throw new Error('Session expired');
         }
 
-        await saveTokens(data);
+        const tokens = await refreshResponse.json();
+        await saveTokens(tokens);
 
         const meResponse = await fetch(`${API_URL}/auth/me`, {
-            headers: { Authorization: `Bearer ${data.accessToken}` },
+            headers: { Authorization: `Bearer ${tokens.accessToken}` },
         });
 
-        if (meResponse.ok) {
-            const meData = await meResponse.json();
-            console.log('[Auth] User unlocked with password:', meData.user?.id);
-            setUser(meData.user);
-            setIsAuthenticated(true);
-            await SecureStore.setItemAsync('lastUserId', meData.user.id);
-
-            // Resolve key status BEFORE navigating
-            await resolveKeyStatus(meData.user);
-        } else {
+        if (!meResponse.ok) {
             throw new Error('Failed to fetch user data');
         }
 
-        router.replace('/(app)/secrets');
+        const meData = await meResponse.json();
+        console.log('[Auth] User unlocked with password:', meData.user?.id);
+        setUser(meData.user);
+        await SecureStore.setItemAsync('lastUserId', meData.user.id);
+
+        // Resolve key status BEFORE setting authenticated — share intent
+        // hook triggers on isAuthenticated and needs needsKeyCreation /
+        // needsRecovery to be resolved first.
+        await resolveKeyStatus(meData.user);
+        setIsAuthenticated(true);
+        if (!isShareIntentActive()) router.replace('/(app)/secrets');
     }
 
     // Unlock with biometric (token refresh)
@@ -408,7 +530,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         if (user) {
             console.log('[Auth] User in memory, unlocking without API call');
             setIsAuthenticated(true);
-            router.replace('/(app)/secrets');
+            if (!isShareIntentActive()) router.replace('/(app)/secrets');
             return;
         }
 
@@ -439,16 +561,114 @@ export function AuthProvider({ children }: { children: ReactNode }) {
             const meData = await meResponse.json();
             console.log('[Auth] User unlocked with biometric:', meData.user?.id);
             setUser(meData.user);
-            setIsAuthenticated(true);
             await SecureStore.setItemAsync('lastUserId', meData.user.id);
 
-            // Resolve key status BEFORE navigating
+            // Resolve key status BEFORE setting authenticated — share intent
+            // hook triggers on isAuthenticated and needs needsKeyCreation /
+            // needsRecovery to be resolved first.
             await resolveKeyStatus(meData.user);
+            setIsAuthenticated(true);
         } else {
             throw new Error('Failed to fetch user data');
         }
+        if (!isShareIntentActive()) router.replace('/(app)/secrets');
+    }
 
-        router.replace('/(app)/secrets');
+    // Check email existence and provider
+    async function handleCheckEmail(email: string): Promise<{ exists: boolean; provider?: 'google' | 'apple' }> {
+        return checkEmail(email);
+    }
+
+    // Sign in with social provider (Google or Apple)
+    async function handleSignInWithSocial(provider: 'google' | 'apple') {
+        // 1. Get ID token from native SDK
+        const idToken = provider === 'google'
+            ? await getGoogleIdToken()
+            : await getAppleIdToken();
+
+        // 2. Send to API
+        const language = i18n.language?.slice(0, 2) || 'en';
+        const result = await socialLogin(provider, idToken, language);
+
+        // 3. Store tokens + auth provider
+        await saveTokens(result);
+        await SecureStore.setItemAsync('authProvider', provider);
+
+        // 4. Fetch user info (same pattern as verifyLogin)
+        const meResponse = await fetch(`${API_URL}/auth/me`, {
+            headers: { Authorization: `Bearer ${result.accessToken}` },
+        });
+
+        if (!meResponse.ok) {
+            throw new Error('Failed to fetch user data');
+        }
+
+        const meData = await meResponse.json();
+        setUser(meData.user);
+        setAuthProvider(provider);
+        setHasSession(true);
+        await SecureStore.setItemAsync('userEmail', meData.user.email);
+        await SecureStore.setItemAsync('lastUserId', meData.user.id);
+
+        // 5. Resolve key status BEFORE setting authenticated — share intent
+        // hook triggers on isAuthenticated and needs needsKeyCreation /
+        // needsRecovery to be resolved first.
+        await resolveKeyStatus(meData.user);
+        setIsAuthenticated(true);
+
+        if (result.isNewUser) {
+            // New user -> needs to create keypair
+            router.replace('/(app)/secrets/create-key');
+        } else if (!isShareIntentActive()) {
+            // Existing user -> go to app (skip if share intent will navigate)
+            router.replace('/(app)/secrets');
+        }
+    }
+
+    // Unlock with social provider (welcome-back screen).
+    // Returns { needsBiometricNudge } so the calling screen can show a modal before navigating.
+    async function handleUnlockWithSocial(provider: 'google' | 'apple'): Promise<{ needsBiometricNudge: boolean }> {
+        const shouldNudge = () => biometricAvailable && !biometricEnabledRef.current;
+
+        // Fast path: if user is still in memory (just background-locked), skip the API call.
+        // Same pattern as unlockWithPassword and unlockWithBiometric.
+        if (user) {
+            console.log('[Auth] User in memory, unlocking without social re-auth');
+            setIsAuthenticated(true);
+            return { needsBiometricNudge: shouldNudge() };
+        }
+
+        // Cold start: no user in memory, need to re-authenticate
+        const idToken = provider === 'google'
+            ? await getGoogleIdToken()
+            : await getAppleIdToken();
+
+        const language = i18n.language?.slice(0, 2) || 'en';
+        const result = await socialLogin(provider, idToken, language);
+
+        await saveTokens(result);
+
+        // Fetch user info (same pattern as verifyLogin)
+        const meResponse = await fetch(`${API_URL}/auth/me`, {
+            headers: { Authorization: `Bearer ${result.accessToken}` },
+        });
+
+        if (!meResponse.ok) {
+            throw new Error('Failed to fetch user data');
+        }
+
+        const meData = await meResponse.json();
+        console.log('[Auth] User unlocked with social:', meData.user?.id);
+        setUser(meData.user);
+        await SecureStore.setItemAsync('lastUserId', meData.user.id);
+
+        // Resolve key status BEFORE setting authenticated — share intent
+        // hook triggers on isAuthenticated and needs needsKeyCreation /
+        // needsRecovery to be resolved first.
+        await resolveKeyStatus(meData.user);
+        setIsAuthenticated(true);
+
+        return { needsBiometricNudge: shouldNudge() };
     }
 
     // Simple lock/unlock
@@ -488,6 +708,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         }
     }
 
+    async function cancelPendingVerification() {
+        await clearPendingVerificationState();
+        setPendingVerificationEmail(null);
+        setPendingLoginEmail(null);
+    }
+
     async function signOut() {
         const currentUserId = user?.id;
         try {
@@ -506,10 +732,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
             await clearTokens();
             await SecureStore.deleteItemAsync('userEmail');
             await SecureStore.deleteItemAsync('lastUserId');
+            await SecureStore.deleteItemAsync('pendingVerificationEmail');
+            await SecureStore.deleteItemAsync('pendingLoginEmail');
+            await SecureStore.deleteItemAsync('authProvider');
+            try { await GoogleSignin.signOut(); } catch { /* ignore if not signed in via Google */ }
             setUser(null);
             setIsAuthenticated(false);
             setHasSession(false);
             setStoredEmail(null);
+            setAuthProvider(null);
             setBiometricEnabledState(false);
             biometricEnabledRef.current = false;
             clearSecrets();
@@ -526,9 +757,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
                 isAuthenticated,
                 hasSession,
                 storedEmail,
+                pendingVerificationEmail,
+                pendingLoginEmail,
                 needsRecovery,
                 needsKeyCreation,
                 privateKeyHash,
+                authProvider,
 
                 // Biometric state
                 biometricAvailable,
@@ -539,14 +773,20 @@ export function AuthProvider({ children }: { children: ReactNode }) {
                 signIn,
                 signUp,
                 verifyEmail,
+                verifyLogin,
                 resendCode,
+                resendLoginCode,
+                cancelPendingVerification,
                 signOut,
                 refreshUser,
                 refreshKeyStatus: checkKeyStatus,
+                checkEmail: handleCheckEmail,
+                signInWithSocial: handleSignInWithSocial,
 
                 // Unlock actions
                 unlockWithPassword,
                 unlockWithBiometric,
+                unlockWithSocial: handleUnlockWithSocial,
                 lock,
                 unlock,
 

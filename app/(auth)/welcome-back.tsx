@@ -1,7 +1,9 @@
+import { ConfirmationModal } from '@/components/ConfirmationModal';
 import { DecryptText } from '@/components/ui/DecryptText';
 import { ErrorBanner } from '@/components/ui/ErrorBanner';
 import { useAuth } from '@/context';
 import { authenticate as biometricAuth } from '@/lib/biometric';
+import { isShareIntentActive } from '@/lib/share-intent-store';
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
@@ -23,14 +25,20 @@ export default function WelcomeBackScreen() {
         user,
         unlockWithPassword,
         unlockWithBiometric,
+        unlockWithSocial,
         signOut,
         biometricAvailable,
         biometricEnabled,
+        setBiometricEnabled,
+        authProvider,
     } = useAuth();
 
     const [password, setPassword] = useState('');
     const [isLoading, setIsLoading] = useState(false);
     const [error, setError] = useState('');
+    const [showBiometricNudge, setShowBiometricNudge] = useState(false);
+
+    const isSocialUser = authProvider === 'google' || authProvider === 'apple';
 
     // Auto-prompt biometric on mount
     useEffect(() => {
@@ -77,6 +85,34 @@ export default function WelcomeBackScreen() {
         }
     }
 
+    async function handleSocialUnlock(provider: 'google' | 'apple') {
+        setError('');
+        setIsLoading(true);
+        try {
+            const { needsBiometricNudge } = await unlockWithSocial(provider);
+            if (needsBiometricNudge) {
+                setShowBiometricNudge(true);
+            } else if (!isShareIntentActive()) {
+                router.replace('/(app)/secrets');
+            }
+        } catch (err) {
+            setError(err instanceof Error ? err.message : t('errors.UNKNOWN'));
+        } finally {
+            setIsLoading(false);
+        }
+    }
+
+    async function handleBiometricNudgeConfirm() {
+        await setBiometricEnabled(true);
+        setShowBiometricNudge(false);
+        if (!isShareIntentActive()) router.replace('/(app)/secrets');
+    }
+
+    function handleBiometricNudgeSkip() {
+        setShowBiometricNudge(false);
+        if (!isShareIntentActive()) router.replace('/(app)/secrets');
+    }
+
     async function handleNotYou() {
         await signOut();
         router.replace('/(auth)');
@@ -84,6 +120,10 @@ export default function WelcomeBackScreen() {
 
     // Show email from user object if available (locked from background), otherwise use storedEmail
     const displayEmail = user?.email || storedEmail;
+
+    // Determine the provider display name and icon for social buttons
+    const socialProviderName = authProvider === 'google' ? 'Google' : 'Apple';
+    const socialIconName = authProvider === 'google' ? 'logo-google' : 'logo-apple';
 
     return (
         <KeyboardAwareScrollView
@@ -94,7 +134,7 @@ export default function WelcomeBackScreen() {
             extraScrollHeight={20}
             enableOnAndroid={true}
         >
-            <View className="flex-1 justify-center pt-12">
+            <View className="flex-1 pt-20">
                 {/* App Logo */}
                 <View className="items-center mb-6">
                     <Image
@@ -117,9 +157,51 @@ export default function WelcomeBackScreen() {
                 </View>
 
                 <ErrorBanner error={error} />
-                {/* Password Field */}
-                {
+
+                {isSocialUser ? (
                     <>
+                        {/* Social re-auth button */}
+                        <Pressable
+                            testID="social-unlock-button"
+                            className="bg-primary py-4 rounded-xl flex-row items-center justify-center mb-4"
+                            onPress={() => handleSocialUnlock(authProvider as 'google' | 'apple')}
+                            disabled={isLoading}
+                            style={{ opacity: isLoading ? 0.7 : 1 }}
+                        >
+                            {isLoading ? (
+                                <ActivityIndicator color="#fff" />
+                            ) : (
+                                <>
+                                    <Ionicons
+                                        name={socialIconName as keyof typeof Ionicons.glyphMap}
+                                        size={20}
+                                        color="#fff"
+                                    />
+                                    <Text className="text-white text-lg font-semibold ml-2">
+                                        {t('welcomeBack.signInWith', { provider: socialProviderName })}
+                                    </Text>
+                                </>
+                            )}
+                        </Pressable>
+
+                        {/* Show biometric option if available */}
+                        {biometricAvailable && biometricEnabled && (
+                            <Pressable
+                                className="items-center mb-4"
+                                onPress={handleBiometricUnlock}
+                            >
+                                <View className="flex-row items-center">
+                                    <Ionicons name="finger-print" size={20} color="#1E3A5F" />
+                                    <Text className="text-accent text-sm font-medium ml-2">
+                                        {t('welcomeBack.useBiometricInstead')}
+                                    </Text>
+                                </View>
+                            </Pressable>
+                        )}
+                    </>
+                ) : (
+                    <>
+                        {/* Password Field (email users) */}
                         <View className="mb-4">
                             <Text className="text-sm font-medium text-text-secondary mb-2">
                                 {t('auth.password')}
@@ -176,7 +258,7 @@ export default function WelcomeBackScreen() {
                             </Text>
                         </Pressable>
                     </>
-                }
+                )}
 
                 {/* Not you? Sign out */}
                 <View className="mt-8 items-center">
@@ -188,6 +270,20 @@ export default function WelcomeBackScreen() {
                     </Pressable>
                 </View>
             </View>
+
+            <ConfirmationModal
+                visible={showBiometricNudge}
+                onClose={handleBiometricNudgeSkip}
+                onConfirm={handleBiometricNudgeConfirm}
+                title={t('welcomeBack.enableBiometricTitle')}
+                message={t('welcomeBack.enableBiometricMessage')}
+                confirmText={t('welcomeBack.enableBiometricConfirm')}
+                cancelText={t('welcomeBack.enableBiometricSkip')}
+                icon="finger-print"
+                iconColor="#1E3A5F"
+                iconBgColor="bg-blue-100"
+                testID="biometric-nudge-modal"
+            />
         </KeyboardAwareScrollView>
     );
 }

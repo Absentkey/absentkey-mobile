@@ -44,10 +44,11 @@ export async function getSecret(id: string, privateKeyHash: string): Promise<Sec
  * @param privateKeyHash - Required for owner verification
  */
 export async function getSecretBlob(id: string, privateKeyHash: string): Promise<Uint8Array> {
-    return downloadBlob(`/secrets/${id}/blob/download`, {
+    const { data } = await downloadBlob(`/secrets/${id}/blob/download`, {
         method: 'POST',
         body: { privateKeyHash },
     });
+    return data;
 }
 
 /**

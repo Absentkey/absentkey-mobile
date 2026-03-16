@@ -1,10 +1,14 @@
 const IS_EAS_BUILD = process.env.EAS_BUILD === 'true';
 
+// For physical device dev: use REACT_NATIVE_PACKAGER_HOSTNAME if set,
+// otherwise fall back to Android emulator alias (10.0.2.2)
+const DEV_HOST = process.env.REACT_NATIVE_PACKAGER_HOSTNAME || '10.0.2.2';
+
 const config = {
   expo: {
     name: "AbsentKey",
     slug: "AbsentKey",
-    version: "1.0.0",
+    version: "1.0.1",
     orientation: "portrait",
     icon: "./assets/images/icon.png",
     scheme: "absentkey",
@@ -14,12 +18,17 @@ const config = {
       policy: "appVersion"
     },
     updates: {
-      url: "https://u.expo.dev/cc6789c5-3f28-4eb6-99a0-16afe6179110"
+      url: "https://u.expo.dev/cc6789c5-3f28-4eb6-99a0-16afe6179110",
+      checkAutomatically: "ON_ERROR_RECOVERY",
+      fallbackToCacheTimeout: 0,
     },
     ios: {
       supportsTablet: false,
       bundleIdentifier: "dokuzdev.absentkey",
-      // TODO: Requires Apple Team ID in apple-app-site-association on absentkey.com
+      usesAppleSignIn: true,
+      infoPlist: {
+        ITSAppUsesNonExemptEncryption: false
+      },
       associatedDomains: ["applinks:absentkey.com"],
       icon: {
         light: "./assets/images/ios-light.png",
@@ -35,7 +44,7 @@ const config = {
       },
       splash: {
         dark: {
-          image: "./assets/images/ios-dark.png",
+          image: "./assets/images/splash-icon-dark.png",
           backgroundColor: "#1e3a5f"
         }
       },
@@ -53,6 +62,11 @@ const config = {
               host: "absentkey.com",
               pathPrefix: "/open",
             },
+            {
+              scheme: "https",
+              host: "absentkey.com",
+              pathPrefix: "/download",
+            },
           ],
           category: ["BROWSABLE", "DEFAULT"],
         },
@@ -63,6 +77,7 @@ const config = {
       favicon: "./assets/images/favicon.png"
     },
     plugins: [
+      "expo-updates",
       "./plugins/with-phone-only",
       "expo-router",
       "expo-local-authentication",
@@ -74,7 +89,7 @@ const config = {
           resizeMode: "contain",
           backgroundColor: "#ffffff",
           dark: {
-            image: "./assets/images/ios-dark.png",
+            image: "./assets/images/splash-icon-dark.png",
             backgroundColor: "#1e3a5f"
           }
         }
@@ -85,8 +100,37 @@ const config = {
           sounds: []
         }
       ],
+      [
+        "expo-image-picker",
+        {
+          cameraPermission: false,
+          microphonePermission: false,
+          // TODO: Add infoPlist locale overrides for Turkish (NSPhotoLibraryUsageDescription)
+          photosPermission: "Allow AbsentKey to access your photos to attach them to secrets."
+        }
+      ],
       "@config-plugins/react-native-pdf",
       "@config-plugins/react-native-blob-util",
+      [
+        "@react-native-google-signin/google-signin",
+        {
+          iosUrlScheme: "com.googleusercontent.apps.341664918510-kk01nesv70i73ctab0o1ns8oihotkfuh"
+        }
+      ],
+      "./plugins/with-share-intent-fix",
+      [
+        "expo-share-intent",
+        {
+          // iOS: what types of content the share extension accepts
+          iosActivationRules: {
+            NSExtensionActivationSupportsImageWithMaxCount: 1,
+            NSExtensionActivationSupportsMovieWithMaxCount: 1,
+            NSExtensionActivationSupportsFileWithMaxCount: 1,
+          },
+          // Android: intent filters for receiving shared content
+          androidIntentFilters: ["image/*", "video/*", "audio/*", "application/*"],
+        },
+      ],
     ],
     experiments: {
       typedRoutes: true,
@@ -94,9 +138,11 @@ const config = {
     },
     extra: {
       router: {},
-      apiUrl: IS_EAS_BUILD 
+      apiUrl: IS_EAS_BUILD
         ? "https://api.absentkey.com/api/v1"
-        : "http://10.0.2.2:8787/api/v1",
+        : `http://${DEV_HOST}:8787/api/v1`,
+      googleWebClientId: "341664918510-ro9jpl963t18nefqs57gjoet2glus85k.apps.googleusercontent.com",
+      googleIosClientId: "341664918510-kk01nesv70i73ctab0o1ns8oihotkfuh.apps.googleusercontent.com",
       eas: {
         projectId: "cc6789c5-3f28-4eb6-99a0-16afe6179110"
       }

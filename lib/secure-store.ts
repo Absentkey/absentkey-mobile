@@ -5,6 +5,7 @@
  */
 
 import * as SecureStore from 'expo-secure-store';
+import { fromBase64 } from '@/lib/crypto';
 
 // Storage key constants - these are base keys, will be prefixed with userId
 const STORAGE_KEYS = {
@@ -345,5 +346,15 @@ export async function clearAllSecureStorage(userId: string): Promise<void> {
     await deletePublicKey(userId);
     await clearKeyPairSetup(userId);
     await clearBiometricPreference(userId);
+}
+
+/**
+ * Fetch the public key from secure storage and decode from base64 to bytes.
+ * Throws if the key is missing.
+ */
+export async function getPublicKeyBytes(userId: string): Promise<Uint8Array> {
+    const publicKeyBase64 = await getPublicKey(userId);
+    if (!publicKeyBase64) throw new Error('Public key not found');
+    return fromBase64(publicKeyBase64);
 }
 

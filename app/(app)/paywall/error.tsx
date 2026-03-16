@@ -2,7 +2,6 @@ import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import { useTranslation } from 'react-i18next';
 import { Pressable, Text, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { useSubscription } from '../../../context/subscription-context';
 
@@ -12,13 +11,17 @@ export default function PaywallErrorScreen() {
   const { configError, offerings, packagesAvailable, refresh } = useSubscription();
 
   const handleGoBack = () => {
-    router.back();
+    if (router.canGoBack()) {
+      router.back();
+    } else {
+      router.replace('/(app)/secrets');
+    }
   };
 
   // Configuration error
   if (configError) {
     return (
-      <SafeAreaView
+      <View
         testID="paywall-config-error"
         className="flex-1 bg-background items-center justify-center px-6"
       >
@@ -35,14 +38,14 @@ export default function PaywallErrorScreen() {
         <Pressable className="bg-primary rounded-xl py-3 px-8" onPress={handleGoBack}>
           <Text className="text-white font-semibold text-lg">{t('common.goBack')}</Text>
         </Pressable>
-      </SafeAreaView>
+      </View>
     );
   }
 
   // Failed to load offerings
   if (!offerings) {
     return (
-      <SafeAreaView
+      <View
         testID="paywall-error"
         className="flex-1 bg-background items-center justify-center px-6"
       >
@@ -65,14 +68,14 @@ export default function PaywallErrorScreen() {
         <Pressable className="mt-4 py-2" onPress={handleGoBack}>
           <Text className="text-primary font-medium">{t('common.goBack')}</Text>
         </Pressable>
-      </SafeAreaView>
+      </View>
     );
   }
 
   // No packages available
   if (!packagesAvailable) {
     return (
-      <SafeAreaView
+      <View
         testID="paywall-no-packages"
         className="flex-1 bg-background items-center justify-center px-6"
       >
@@ -95,7 +98,7 @@ export default function PaywallErrorScreen() {
         <Pressable className="mt-4 py-2" onPress={handleGoBack}>
           <Text className="text-primary font-medium">{t('common.goBack')}</Text>
         </Pressable>
-      </SafeAreaView>
+      </View>
     );
   }
 

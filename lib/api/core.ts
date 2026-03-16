@@ -234,14 +234,13 @@ export async function uploadBlob(
 }
 
 /**
- * Download binary data (for encrypted blobs)
- * Automatically handles 401 errors by refreshing token and retrying
+ * Internal: authenticated binary fetch with 401 retry, paywall redirect, and error handling.
  */
-export async function downloadBlob(
+async function fetchBinary(
     endpoint: string,
     options?: { method?: string; body?: Record<string, unknown> },
     _isRetry = false
-): Promise<Uint8Array> {
+): Promise<{ data: Uint8Array; response: Response }> {
     const token = await getAccessToken();
 
     if (!token) {
@@ -268,7 +267,7 @@ export async function downloadBlob(
     if (response.status === 401 && !_isRetry) {
         const refreshed = await refreshAccessToken();
         if (refreshed) {
-            return downloadBlob(endpoint, options, true);
+            return fetchBinary(endpoint, options, true);
         } else {
             handleSessionExpired();
             throw new Error('Session expired');
@@ -276,19 +275,46 @@ export async function downloadBlob(
     }
 
     if (!response.ok) {
-        const data = await response.json();
+        let data: Record<string, unknown> | undefined;
+        try {
+            data = await response.json();
+        } catch {
+            // Non-JSON error body (e.g. HTML 502 from upstream proxy)
+            throw new ApiError('UNKNOWN_ERROR', `HTTP ${response.status}`);
+        }
         console.warn(`[API] ${method} ${endpoint} ${response.status} (${duration}ms)`, JSON.stringify(data));
-        
+
         // Handle 403 with PAYWALL code - redirect to paywall
         if (response.status === 403 && data?.errorCode === 'PAYWALL') {
             router.push('/paywall' as Href);
-            throw new PaywallError(data.message || 'Subscription required');
+            throw new PaywallError((data.message as string) || 'Subscription required');
         }
-        
+
         throw parseApiError(data);
     }
 
     const arrayBuffer = await response.arrayBuffer();
     console.log(`[API] ${method} ${endpoint} ${response.status} (${duration}ms) [${arrayBuffer.byteLength} bytes]`);
-    return new Uint8Array(arrayBuffer);
+
+    return { data: new Uint8Array(arrayBuffer), response };
+}
+
+/**
+ * Download binary data with response headers.
+ * Automatically handles 401 errors by refreshing token and retrying.
+ */
+export async function downloadBlob(
+    endpoint: string,
+    options?: { method?: string; body?: Record<string, unknown> },
+    headerKeys: string[] = [],
+): Promise<{ data: Uint8Array; headers: Record<string, string> }> {
+    const { data, response } = await fetchBinary(endpoint, options);
+
+    const headers: Record<string, string> = {};
+    for (const key of headerKeys) {
+        const value = response.headers.get(key);
+        if (value) headers[key] = value;
+    }
+
+    return { data, headers };
 }

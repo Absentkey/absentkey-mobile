@@ -1,6 +1,9 @@
 import { useAuth } from '@/context';
+import { usePaywallGuard } from '@/hooks/usePaywallGuard';
+import { FullScreenLoader } from '@/components/ui/FullScreenLoader';
 import { setFlashMessage } from '@/lib/flash-message';
 import { addRecipient } from '@/lib/api/recipients';
+import { getContacts } from '@/lib/api/contacts';
 import { getSecret } from '@/lib/api/secrets';
 import { getUserPublicKey } from '@/lib/api/users';
 import {
@@ -13,11 +16,12 @@ import {
 import { getPrivateKey, getPublicKey } from '@/lib/secure-store';
 import { Ionicons } from '@expo/vector-icons';
 import { router, useLocalSearchParams, useNavigation } from 'expo-router';
-import { useLayoutEffect, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
     ActivityIndicator,
     Pressable,
+    ScrollView,
     Text,
     TextInput,
     View,
@@ -42,13 +46,28 @@ function AddRecipientStep1({
     email,
     setEmail,
     onContinue,
+    contacts,
 }: {
     email: string;
     setEmail: (v: string) => void;
     onContinue: () => void;
+    contacts: string[];
 }) {
     const { t } = useTranslation();
     const insets = useSafeAreaInsets();
+
+    const [isFocused, setIsFocused] = useState(false);
+
+    const filteredContacts = useMemo(
+        () => (contacts ?? []).filter((c) =>
+            c.toLowerCase().includes(email.toLowerCase().trim())
+        ),
+        [contacts, email]
+    );
+
+    const showDropdown = isFocused
+        && filteredContacts.length > 0
+        && !(filteredContacts.length === 1 && email.toLowerCase().trim() === filteredContacts[0].toLowerCase());
 
     return (
         <KeyboardAwareScrollView
@@ -72,20 +91,56 @@ function AddRecipientStep1({
                 </Text>
             </View>
 
-            {/* Email Input */}
+            {/* Email Input with Contacts Dropdown */}
             <View className="mb-4">
                 <Text className="text-text-secondary mb-2">{t('recipients.emailLabel')}</Text>
-                <TextInput
-                    testID="recipient-email-input"
-                    className="bg-white border border-gray-200 rounded-lg p-4 text-text"
-                    placeholder={t('recipients.emailPlaceholder')}
-                    value={email}
-                    onChangeText={setEmail}
-                    keyboardType="email-address"
-                    autoCapitalize="none"
-                    autoCorrect={false}
-                    autoFocus
-                />
+                <View className="relative">
+                    <TextInput
+                        testID="recipient-email-input"
+                        className="bg-white border border-gray-200 rounded-lg p-4 pr-10 text-text"
+                        placeholder={t('recipients.emailPlaceholder')}
+                        value={email}
+                        onChangeText={setEmail}
+                        onFocus={() => setIsFocused(true)}
+                        onBlur={() => {
+                            // Delay to allow tap on suggestion to register
+                            setTimeout(() => setIsFocused(false), 200);
+                        }}
+                        keyboardType="email-address"
+                        autoCapitalize="none"
+                        autoCorrect={false}
+                        autoFocus
+                    />
+                    {email.length > 0 && (
+                        <Pressable
+                            testID="email-clear-button"
+                            className="absolute right-3 top-4"
+                            hitSlop={12}
+                            onPress={() => setEmail('')}
+                        >
+                            <Ionicons name="close-circle" size={20} color="#9CA3AF" />
+                        </Pressable>
+                    )}
+                </View>
+                {showDropdown && (
+                    <View className="bg-white border border-gray-200 rounded-lg mt-1 max-h-48">
+                        <ScrollView keyboardShouldPersistTaps="handled" nestedScrollEnabled>
+                            {filteredContacts.map((contact, index) => (
+                                <Pressable
+                                    key={contact}
+                                    testID={`contact-suggestion-${index}`}
+                                    className="p-3 border-b border-gray-100"
+                                    onPress={() => {
+                                        setEmail(contact);
+                                        setIsFocused(false);
+                                    }}
+                                >
+                                    <Text className="text-text" numberOfLines={1} ellipsizeMode="middle">{contact}</Text>
+                                </Pressable>
+                            ))}
+                        </ScrollView>
+                    </View>
+                )}
             </View>
 
             {/* Education Card */}
@@ -289,6 +344,23 @@ export default function AddRecipientScreen() {
     const [customDays, setCustomDays] = useState<number | null>(null);
     const [isLoading, setIsLoading] = useState(false);
     const [error, setError] = useState<string | null>(null);
+    const [contacts, setContacts] = useState<string[]>([]);
+
+    const { showContent } = usePaywallGuard();
+
+    useEffect(() => {
+        let cancelled = false;
+        getContacts()
+            .then((result) => {
+                if (!cancelled && Array.isArray(result?.contacts)) {
+                    setContacts(result.contacts);
+                }
+            })
+            .catch(() => {
+                // Silently fail — dropdown just won't show suggestions
+            });
+        return () => { cancelled = true; };
+    }, []);
 
     // Dynamic header title + back button based on step
     useLayoutEffect(() => {
@@ -296,15 +368,15 @@ export default function AddRecipientScreen() {
             title: t('secrets.stepOf', { current: step, total: 2 }),
             ...(step === 1 && {
                 headerLeft: () => (
-                    <Pressable onPress={() => router.back()} hitSlop={10} className="mr-4">
-                        <Ionicons name="close" size={24} color="#1E3A5F" />
+                    <Pressable onPress={() => router.back()} hitSlop={10}>
+                        <Ionicons name="close" size={30} className="m-1" color="#1E3A5F" />
                     </Pressable>
                 ),
             }),
             ...(step === 2 && {
                 headerLeft: () => (
-                    <Pressable onPress={() => setStep(1)} hitSlop={10} className="mr-4">
-                        <Ionicons name="arrow-back" size={24} color="#1E3A5F" />
+                    <Pressable onPress={() => setStep(1)} hitSlop={10}>
+                        <Ionicons name="arrow-back" size={30} className="m-1" color="#1E3A5F" />
                     </Pressable>
                 ),
             }),
@@ -361,6 +433,10 @@ export default function AddRecipientScreen() {
                 const recipientPublicKey = fromBase64(recipientKeyResult.publicKey);
                 const escrowKey = encryptEscrowKey(contentKey, recipientPublicKey, privateKey);
                 encryptedEscrowKey = toBase64(escrowKey);
+
+                // Wipe key material
+                contentKey.fill(0);
+                privateKey.fill(0);
             }
 
             // Add recipient (with or without escrow key)
@@ -392,6 +468,8 @@ export default function AddRecipientScreen() {
         }
     }
 
+    if (!showContent) return <FullScreenLoader />;
+
     // Step 1: Add a Trusted Contact
     if (step === 1) {
         return (
@@ -402,6 +480,7 @@ export default function AddRecipientScreen() {
                     setError(null);
                 }}
                 onContinue={() => setStep(2)}
+                contacts={contacts}
             />
         );
     }

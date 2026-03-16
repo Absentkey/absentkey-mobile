@@ -2,8 +2,9 @@
  * Access requests domain API — creating, listing, approving/denying requests.
  */
 
-import { apiRequest } from './core';
+import { apiRequest, downloadBlob } from './core';
 import type { ApiAccessRequest } from '@absentkey/shared/api-types';
+import { BlobHeaders } from '@absentkey/shared/headers';
 import type { SecretType } from '@absentkey/shared/secret';
 
 // Local alias matching the original file
@@ -76,20 +77,41 @@ export async function cancelRequest(requestId: string, privateKeyHash?: string):
     });
 }
 
-/**
- * Get secret content after approval
- * @param privateKeyHash - Required for recipient verification
- */
-export async function getRequestSecret(requestId: string, privateKeyHash: string): Promise<{
+/** Parsed response from recipient blob download (binary + headers) */
+export interface RecipientSecretData {
+    encryptedBlob: Uint8Array;
     encryptedEscrowKey: string;
-    encryptedBlob: string;
     contentNonce: string;
     ownerPublicKey: string;
     type?: SecretType;
     fileExtension?: string;
-}> {
-    return apiRequest(`/requests/${requestId}/secret/download`, {
-        method: 'POST',
-        body: { privateKeyHash },
-    });
+}
+
+/**
+ * Get secret content after approval (binary download with metadata headers)
+ * @param privateKeyHash - Required for recipient verification
+ */
+export async function getRequestSecret(requestId: string, privateKeyHash: string): Promise<RecipientSecretData> {
+    const { data, headers } = await downloadBlob(
+        `/requests/${requestId}/secret/download`,
+        { method: 'POST', body: { privateKeyHash } },
+        Object.values(BlobHeaders),
+    );
+
+    const escrowKey = headers[BlobHeaders.ENCRYPTED_ESCROW_KEY];
+    const nonce = headers[BlobHeaders.CONTENT_NONCE];
+    const ownerPubKey = headers[BlobHeaders.OWNER_PUBLIC_KEY];
+
+    if (!escrowKey || !nonce || !ownerPubKey) {
+        throw new Error('Incomplete secret response: missing required headers');
+    }
+
+    return {
+        encryptedBlob: data,
+        encryptedEscrowKey: escrowKey,
+        contentNonce: nonce,
+        ownerPublicKey: ownerPubKey,
+        type: (headers[BlobHeaders.SECRET_TYPE] as SecretType) || undefined,
+        fileExtension: headers[BlobHeaders.FILE_EXTENSION] || undefined,
+    };
 }

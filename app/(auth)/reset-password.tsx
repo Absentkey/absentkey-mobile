@@ -2,6 +2,7 @@ import { OtpInput } from '@/components/OtpInput';
 import { ErrorBanner } from '@/components/ui/ErrorBanner';
 import { env } from '@/lib/env';
 import { parseApiError } from '@/lib/error-utils';
+import { validate } from '@/lib/validation';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -34,6 +35,12 @@ export default function ResetPasswordScreen() {
             return;
         }
 
+        const passwordError = validate.password(newPassword);
+        if (passwordError) {
+            setError(t(passwordError));
+            return;
+        }
+
         if (newPassword !== confirmPassword) {
             setError(t('auth.passwordMismatch'));
             return;
@@ -53,7 +60,7 @@ export default function ResetPasswordScreen() {
                 throw parseApiError(data);
             }
 
-            router.replace('/(auth)/login');
+            router.replace('/(auth)');
         } catch (err) {
             setError(err instanceof Error ? err.message : t('resetPassword.error.failed'));
         } finally {

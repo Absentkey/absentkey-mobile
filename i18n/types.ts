@@ -43,6 +43,14 @@ export interface Translations {
         day: string;
         /** "days" - plural unit label for timeout display */
         days: string;
+        /** "hour" - singular unit label for time remaining display */
+        hour: string;
+        /** "hours" - plural unit label for time remaining display */
+        hours: string;
+        /** "minute" - singular unit label for time remaining display */
+        minute: string;
+        /** "minutes" - plural unit label for time remaining display */
+        minutes: string;
         /** "Saving" - shown during save operations */
         saving: string;
         /** "Expired" - status label for expired requests/shares */
@@ -103,12 +111,28 @@ export interface Translations {
         createYourVaultSubtitle: string;
         /** "Sign in to access your secure vault." - subtitle on login screen */
         loginSubtitle: string;
+        /** "Continue" - email continue button on auth screen */
+        continueWithEmail: string;
+        /** "Continue with Google" - Google sign in button label */
+        continueWithGoogle: string;
+        /** "Continue with Apple" - Apple sign in button label */
+        continueWithApple: string;
+        /** "or" - divider text between social and email auth options */
+        orDivider: string;
+        /** "Enter your password" - password input placeholder on login screen */
+        enterYourPassword: string;
+        /** "Email" - short email label for auth input */
+        emailLabel: string;
     };
     verify: {
         /** "Verify Email" - screen title and header for email verification */
         title: string;
         /** "We sent a 6-digit code to {{email}}." - subtitle with user's email interpolated */
         subtitle: string;
+        /** "Verify Device" - screen title for login OTP verification */
+        loginTitle: string;
+        /** "We sent a verification code to {{email}} to confirm this device." - login OTP subtitle */
+        loginSubtitle: string;
         /** "000000" - input placeholder for the 6-digit verification code */
         placeholder: string;
         /** "Verify Email" - submit button on verification screen (currently unused) */
@@ -119,6 +143,8 @@ export interface Translations {
         resendIn: string;
         /** "Email verified successfully." - success message after verification (currently unused) */
         success: string;
+        /** "Wrong email?" - link button to go back and correct the email address */
+        wrongEmail: string;
     };
     recovery: {
         /** "Your Recovery Key" - screen title when showing the 12-word recovery key */
@@ -197,6 +223,12 @@ export interface Translations {
         newKeyModalConfirm: string;
         /** "Encryption initialization failed. Please try again." - crypto system error */
         cryptoError: string;
+        /** "Leave Key Setup?" - exit confirmation dialog title */
+        exitTitle: string;
+        /** "Your recovery key won't be saved and you'll need to start over." - exit confirmation message */
+        exitMessage: string;
+        /** "Leave" - exit confirmation button */
+        exitConfirm: string;
     };
     forgotPassword: {
         /** "Forgot Password" - screen title and header for forgot password flow */
@@ -273,6 +305,8 @@ export interface Translations {
         INVALID_TOKEN: string;
         /** "Session expired. Please sign in again." - API error for revoked JWT token */
         TOKEN_REVOKED: string;
+        /** "Verification required. Check your email." - API error when login OTP is needed */
+        LOGIN_VERIFICATION_REQUIRED: string;
         /** "Invalid verification code" - API error for wrong verification code */
         INVALID_CODE: string;
         /** "Code expired. Request a new one." - API error for expired verification code */
@@ -329,6 +363,16 @@ export interface Translations {
         PAYLOAD_TOO_LARGE: string;
         /** "Storage limit reached. Delete some secrets to free up space." - API error for quota exceeded */
         STORAGE_LIMIT_EXCEEDED: string;
+        /** "You can share a secret with up to 5 people." - API error when recipient limit is reached */
+        RECIPIENT_LIMIT_EXCEEDED: string;
+        /** "An account with this email already exists. Please sign in with your password." - error when social login finds existing email account */
+        ACCOUNT_EXISTS_EMAIL: string;
+        /** "This account uses {{provider}} Sign In. Please use the {{provider}} button." - error when email login finds social account */
+        ACCOUNT_EXISTS_SOCIAL: string;
+        /** "Social sign in failed. Please try again." - error when social token validation fails */
+        INVALID_SOCIAL_TOKEN: string;
+        /** "Could not get email from your account. Please try a different sign in method." - error when social provider doesn't return email */
+        SOCIAL_EMAIL_MISSING: string;
     };
     secrets: {
         /** "Secrets" - main tab/screen title for the secrets list */
@@ -351,6 +395,8 @@ export interface Translations {
         subject: string;
         /** "e.g., Bank Password" - placeholder for subject input field */
         subjectPlaceholder: string;
+        /** "optional" - label indicating subject field is optional */
+        subjectOptional: string;
         /** "This is NOT encrypted. Do not put sensitive data here." - warning about unencrypted subject */
         subjectWarning: string;
         /** "Secret Content" - label for the encrypted content section */
@@ -484,10 +530,24 @@ export interface Translations {
         filePickerChange: string;
         /** "File selected" - confirmation text after file is selected */
         filePickerSelected: string;
+        /** "Photo Gallery" - action sheet option to pick from photo gallery */
+        pickFromGallery: string;
+        /** "Browse Files" - action sheet option to pick from file system */
+        pickFromFiles: string;
         /** "File too large" - error title for oversized files (currently unused, fileTooLargeMessage is used) */
         fileTooLarge: string;
         /** "Maximum file size is {{maxSize}}" - error message with size limit */
         fileTooLargeMessage: string;
+
+        // File edit - replacing files on edit screen
+        /** "Current File" - label showing the currently attached file on edit screen */
+        currentFile: string;
+        /** "Replace File" - button to pick a new file to replace the current one */
+        replaceFile: string;
+        /** "New file selected" - confirmation after picking a replacement file */
+        newFileSelected: string;
+        /** "Photo access denied. Enable it in Settings." - error when photo library permission is denied */
+        photoPermissionDenied: string;
 
         // File upload - auto-generated subjects
         /** "{{ext}} File" - auto-generated subject based on file extension (e.g. "PDF File") */
@@ -514,6 +574,9 @@ export interface Translations {
         // PDF viewer
         /** "Page {{current}} of {{total}}" - pagination label in PDF viewer */
         pdfPage: string;
+        // Share intent
+        /** "Shared file" - fallback name for shared files without a filename */
+        shareFileFallbackName: string;
     };
     recipients: {
         /** "Recipients" - section title in secret detail for the recipient list */
@@ -636,6 +699,8 @@ export interface Translations {
         timeoutCustomDesc: string;
         /** "Number of days" - label for custom days input field */
         timeoutCustomDays: string;
+        /** "Recipient limit reached ({{max}} max)." - hint shown when recipient limit is reached */
+        limitReached: string;
     };
     settings: {
         /** "Settings" - main settings screen title and navigation header */
@@ -696,7 +761,7 @@ export interface Translations {
             free: string;
             /** "Upgrade to create and share secrets" - description for free plan users */
             freeDescription: string;
-            /** "{{days}}d left" - trial countdown label (e.g. "5d left") */
+            /** "{{days}} days left" - trial countdown label (e.g. "5 days left") */
             trialDays: string;
             /** "Trial ends in {{days}} days" - trial description */
             trialDescription: string;
@@ -869,6 +934,12 @@ export interface Translations {
         resolvedByRecipient: string;
         /** "Immediate" - resolution method label for zero-timeout (currently unused) */
         resolvedByImmediate: string;
+        /** "Revoked by owner" - resolution label when owner revokes recipient access */
+        resolvedByOwner_revoked: string;
+        /** "Declined by recipient" - resolution label when recipient declines the share */
+        resolvedByRecipient_declined: string;
+        /** "Recipient left" - resolution label when recipient deletes their account */
+        resolvedByRecipient_left: string;
         /** "Secret" - label for the secret field in request detail (currently unused) */
         secretSubject: string;
         /** "Recipient" - label for the recipient field in request detail */
@@ -891,6 +962,12 @@ export interface Translations {
         timeoutWarningRecipient: string;
         /** "Secret Content" - heading for the decrypted secret content section */
         secretContent: string;
+        /** "requests access to" - connecting phrase in request detail header between email and secret name */
+        requestsAccessTo: string;
+        /** "You requested access to" - header for outgoing request detail */
+        youRequestedAccessTo: string;
+        /** "auto-approves in" - label below the countdown timer */
+        autoApproveLabel: string;
     };
     notifications: {
         /** "Notifications" - screen title (currently not rendered in UI) */
@@ -974,6 +1051,16 @@ export interface Translations {
         notYou: string;
         /** "Sign out" - button to sign out from welcome-back screen */
         switchAccount: string;
+        /** "Sign in with {{provider}}" - social provider sign in prompt on welcome-back screen */
+        signInWith: string;
+        /** "Enable Biometric Unlock?" - biometric setup prompt title after social login */
+        enableBiometricTitle: string;
+        /** "Use biometric authentication for faster access next time." - biometric setup prompt message */
+        enableBiometricMessage: string;
+        /** "Enable" - confirm button for biometric setup prompt */
+        enableBiometricConfirm: string;
+        /** "Not now" - skip button for biometric setup prompt */
+        enableBiometricSkip: string;
     };
     deleteAccount: {
         // Settings button

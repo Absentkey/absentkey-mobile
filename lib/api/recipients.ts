@@ -104,3 +104,4 @@ export async function leaveSecret(recipientId: string, privateKeyHash: string): 
         body: { privateKeyHash },
     });
 }
+

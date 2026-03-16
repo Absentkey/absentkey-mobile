@@ -1,7 +1,7 @@
 import { OtpInput, type OtpInputRef } from '@/components/OtpInput';
 import { ErrorBanner } from '@/components/ui/ErrorBanner';
 import { useAuth } from '@/context';
-import { useLocalSearchParams } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
@@ -13,8 +13,10 @@ import {
 
 export default function VerifyScreen() {
     const { t } = useTranslation();
-    const { email } = useLocalSearchParams<{ email: string }>();
-    const { verifyEmail, resendCode } = useAuth();
+    const { email, mode } = useLocalSearchParams<{ email: string; mode?: string }>();
+    const { verifyEmail, verifyLogin, resendCode, resendLoginCode, cancelPendingVerification } = useAuth();
+
+    const isLoginMode = mode === 'login';
 
     const [code, setCode] = useState(['', '', '', '', '', '']);
     const [isLoading, setIsLoading] = useState(false);
@@ -46,10 +48,14 @@ export default function VerifyScreen() {
         setIsLoading(true);
 
         try {
-            await verifyEmail(email, fullCode);
-            // After verification, root layout will detect isAuthenticated=true
-            // and switch to (app) layout, which will redirect to create-key
-            // if user hasn't created their keypair yet
+            if (isLoginMode) {
+                await verifyLogin(email, fullCode);
+                // After login verification, auth context navigates to /(app)/secrets
+            } else {
+                await verifyEmail(email, fullCode);
+                // After registration verification, root layout will detect isAuthenticated=true
+                // and switch to (app) layout, which will redirect to create-key
+            }
         } catch (err) {
             setError(err instanceof Error ? err.message : t('errors.verificationFailed'));
             setCode(['', '', '', '', '', '']);
@@ -64,7 +70,11 @@ export default function VerifyScreen() {
 
         setIsResending(true);
         try {
-            await resendCode(email);
+            if (isLoginMode) {
+                await resendLoginCode(email);
+            } else {
+                await resendCode(email);
+            }
             setCooldown(60);
         } catch (err) {
             setError(err instanceof Error ? err.message : t('errors.resendFailed'));
@@ -74,12 +84,12 @@ export default function VerifyScreen() {
     }
 
     return (
-        <View testID="verify-email-screen" className="flex-1 bg-background p-6 justify-center">
+        <View testID="verify-email-screen" className="flex-1 bg-background p-6 pt-20">
             <Text className="text-2xl font-bold text-primary mb-2">
-                {t('verify.title')}
+                {isLoginMode ? t('verify.loginTitle') : t('verify.title')}
             </Text>
             <Text className="text-base text-text-secondary mb-8 leading-6">
-                {t('verify.subtitle', { email })}
+                {isLoginMode ? t('verify.loginSubtitle', { email }) : t('verify.subtitle', { email })}
             </Text>
 
             <ErrorBanner error={error} />
@@ -116,6 +126,20 @@ export default function VerifyScreen() {
                         {t('verify.resend')}
                     </Text>
                 )}
+            </Pressable>
+
+            <Pressable
+                className="items-center p-3 mt-2"
+                disabled={isLoading}
+                style={{ opacity: isLoading ? 0.5 : 1 }}
+                onPress={async () => {
+                    await cancelPendingVerification();
+                    router.replace('/(auth)');
+                }}
+            >
+                <Text className="text-text-muted text-sm">
+                    {t('verify.wrongEmail')}
+                </Text>
             </Pressable>
         </View>
     );

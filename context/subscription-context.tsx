@@ -1,4 +1,5 @@
-import { env } from '@/lib/env';
+import { apiRequest } from '@/lib/api/core';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { Platform } from 'react-native';
 import Purchases, {
@@ -13,6 +14,16 @@ import { useAuth } from './auth-context';
 // Constants
 const ENTITLEMENT_ID = 'AbsentKey Pro';
 const SUCCESS_DISPLAY_DURATION_MS = 1500;
+const SUBSCRIPTION_CACHE_KEY = 'subscription_state_cache';
+
+interface CachedSubscriptionState {
+  isSubscribed: boolean;
+  status: SubscriptionState['status'];
+  plan: SubscriptionState['plan'];
+  expiresAt: string | null; // ISO string, not Date
+  trialAvailable: boolean;
+  packagesAvailable: boolean;
+}
 
 // Custom error types for better error handling
 export type SubscriptionErrorType =
@@ -30,7 +41,6 @@ export interface SubscriptionError {
 }
 
 interface SubscriptionState {
-  isLoading: boolean;
   isSubscribed: boolean;
   status: 'free' | 'trial' | 'active' | 'expired' | 'grace_period';
   plan: 'monthly' | 'yearly' | null;
@@ -120,6 +130,50 @@ function parseCustomerInfo(customerInfo: CustomerInfo) {
     };
 }
 
+const VALID_STATUSES: readonly string[] = ['free', 'trial', 'active', 'expired', 'grace_period'];
+const VALID_PLANS: readonly (string | null)[] = ['monthly', 'yearly', null];
+
+function isValidCachedState(value: unknown): value is CachedSubscriptionState {
+  if (!value || typeof value !== 'object') return false;
+  const v = value as Record<string, unknown>;
+  return (
+    typeof v.isSubscribed === 'boolean' &&
+    typeof v.status === 'string' &&
+    VALID_STATUSES.includes(v.status) &&
+    VALID_PLANS.includes(v.plan as string | null) &&
+    (v.expiresAt === null || typeof v.expiresAt === 'string') &&
+    typeof v.trialAvailable === 'boolean' &&
+    typeof v.packagesAvailable === 'boolean'
+  );
+}
+
+async function loadSubscriptionCache(): Promise<CachedSubscriptionState | null> {
+  try {
+    const raw = await AsyncStorage.getItem(SUBSCRIPTION_CACHE_KEY);
+    if (!raw) return null;
+    const parsed: unknown = JSON.parse(raw);
+    return isValidCachedState(parsed) ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
+function writeSubscriptionCache(state: Pick<SubscriptionState, 'isSubscribed' | 'status' | 'plan' | 'expiresAt' | 'trialAvailable' | 'packagesAvailable'>): void {
+  const cached: CachedSubscriptionState = {
+    isSubscribed: state.isSubscribed,
+    status: state.status,
+    plan: state.plan,
+    expiresAt: state.expiresAt?.toISOString() ?? null,
+    trialAvailable: state.trialAvailable,
+    packagesAvailable: state.packagesAvailable,
+  };
+  AsyncStorage.setItem(SUBSCRIPTION_CACHE_KEY, JSON.stringify(cached)).catch(() => {});
+}
+
+function clearSubscriptionCache(): void {
+  AsyncStorage.removeItem(SUBSCRIPTION_CACHE_KEY).catch(() => {});
+}
+
 // Export constants for use in other components
 export { SUCCESS_DISPLAY_DURATION_MS };
 
@@ -127,7 +181,6 @@ export function SubscriptionProvider({ children }: { children: React.ReactNode }
   const { user, isAuthenticated } = useAuth();
   const [isConfigured, setIsConfigured] = useState(false);
   const [state, setState] = useState<SubscriptionState>({
-    isLoading: true,
     isSubscribed: false,
     status: 'free',
     plan: null,
@@ -141,12 +194,31 @@ export function SubscriptionProvider({ children }: { children: React.ReactNode }
 
   // Ref to track if component is mounted (for async cleanup)
   const isMountedRef = useRef(true);
+  // Listener is only registered after identify completes to prevent stale
+  // anonymous data from configure() overwriting real subscription status.
+  const [isIdentified, setIsIdentified] = useState(false);
 
   useEffect(() => {
     isMountedRef.current = true;
     return () => {
       isMountedRef.current = false;
     };
+  }, []);
+
+  // Hydrate from cache so returning subscribers see correct status immediately.
+  useEffect(() => {
+    loadSubscriptionCache().then((cached) => {
+      if (!cached || !isMountedRef.current) return;
+      setState((prev) => ({
+        ...prev,
+        isSubscribed: cached.isSubscribed,
+        status: cached.status,
+        plan: cached.plan,
+        expiresAt: cached.expiresAt ? new Date(cached.expiresAt) : null,
+        trialAvailable: cached.trialAvailable,
+        packagesAvailable: cached.packagesAvailable,
+      }));
+    });
   }, []);
 
   const updateStateFromCustomerInfo = useCallback((customerInfo: CustomerInfo) => {
@@ -159,20 +231,17 @@ export function SubscriptionProvider({ children }: { children: React.ReactNode }
 
     const parsed = parseCustomerInfo(customerInfo);
 
-    setState((prev) => ({
-      ...prev,
-      isLoading: false,
-      ...parsed,
-      customerInfo,
-    }));
+    setState((prev) => {
+      const next = { ...prev, ...parsed, customerInfo };
+      writeSubscriptionCache(next);
+      return next;
+    });
   }, []);
 
   const refresh = useCallback(async () => {
     if (!isConfigured || !isMountedRef.current) return;
 
     try {
-      setState((prev) => ({ ...prev, isLoading: true }));
-
       // Fetch offerings
       const offerings = await Purchases.getOfferings();
       const currentOffering = offerings.current;
@@ -185,18 +254,20 @@ export function SubscriptionProvider({ children }: { children: React.ReactNode }
 
       if (!isMountedRef.current) return;
 
-      updateStateFromCustomerInfo(customerInfo);
-      setState((prev) => ({
-        ...prev,
-        offerings: currentOffering,
-        isLoading: false,
-        packagesAvailable: hasPackages,
-      }));
+      const parsed = parseCustomerInfo(customerInfo);
+      setState((prev) => {
+        const next = {
+          ...prev,
+          ...parsed,
+          customerInfo,
+          offerings: currentOffering,
+          packagesAvailable: hasPackages,
+        };
+        writeSubscriptionCache(next);
+        return next;
+      });
     } catch (error) {
       console.error('Failed to refresh subscription:', error);
-      if (isMountedRef.current) {
-        setState((prev) => ({ ...prev, isLoading: false }));
-      }
     }
   }, [isConfigured, updateStateFromCustomerInfo]);
 
@@ -229,7 +300,6 @@ export function SubscriptionProvider({ children }: { children: React.ReactNode }
           if (isMountedRef.current) {
             setState((prev) => ({
               ...prev,
-              isLoading: false,
               configError: `RevenueCat not configured (${store}). Subscriptions unavailable.`
             }));
           }
@@ -239,7 +309,6 @@ export function SubscriptionProvider({ children }: { children: React.ReactNode }
         if (isMountedRef.current) {
           setState((prev) => ({
             ...prev,
-            isLoading: false,
             configError: 'Failed to initialize subscription service.'
           }));
         }
@@ -269,40 +338,49 @@ export function SubscriptionProvider({ children }: { children: React.ReactNode }
               const currentOffering = offerings.current;
               const parsed = parseCustomerInfo(customerInfo);
 
-              setState((prev) => ({
-                ...prev,
-                isLoading: false,
-                ...parsed,
-                customerInfo,
-                offerings: currentOffering,
-                packagesAvailable: !!(currentOffering?.availablePackages && currentOffering.availablePackages.length > 0),
-              }));
+              setState((prev) => {
+                const next = {
+                  ...prev,
+                  ...parsed,
+                  customerInfo,
+                  offerings: currentOffering,
+                  packagesAvailable: !!(currentOffering?.availablePackages && currentOffering.availablePackages.length > 0),
+                };
+                writeSubscriptionCache(next);
+                return next;
+              });
+              // Signal that identify is done — triggers listener registration on
+              // the next render. Both setState and setIsIdentified are batched into
+              // a single render (React 18+), so the listener effect fires only after
+              // the correct subscription state is already in place.
+              setIsIdentified(true);
             }
           }
         } catch (error) {
           console.error('RevenueCat identify error:', error);
+          if (!cancelled && isMountedRef.current) {
+            setIsIdentified(true);
+          }
         }
       } else {
-        // Log out of RevenueCat when user logs out
-        // Only call logOut if we're not already anonymous
-        try {
-          const customerInfo = await Purchases.getCustomerInfo();
-          const isAnonymous = customerInfo.originalAppUserId.startsWith('$RCAnonymousID');
-          if (!isAnonymous) {
-            await Purchases.logOut();
-          }
-          if (!cancelled && isMountedRef.current) {
-            setState((prev) => ({
-              ...prev,
-              isSubscribed: false,
-              status: 'free',
-              plan: null,
-              expiresAt: null,
-              customerInfo: null,
-            }));
-          }
-        } catch {
-          // Ignore logout errors
+        // Don't call Purchases.logOut() — it creates an anonymous ID which
+        // orphans any active subscription. When the user logs back in,
+        // Purchases.logIn(newId) will switch directly without losing purchases.
+        setIsIdentified(false);
+        // Only clear cache on actual logout (no user), not on background lock
+        // (isAuthenticated=false but user?.id still set).
+        if (!user?.id) {
+          clearSubscriptionCache();
+        }
+        if (!cancelled && isMountedRef.current) {
+          setState((prev) => ({
+            ...prev,
+            isSubscribed: false,
+            status: 'free',
+            plan: null,
+            expiresAt: null,
+            customerInfo: null,
+          }));
         }
       }
     };
@@ -314,9 +392,12 @@ export function SubscriptionProvider({ children }: { children: React.ReactNode }
     };
   }, [isAuthenticated, user?.id, isConfigured]); // Removed refresh from deps
 
-  // Listen for customer info updates
+  // Listen for customer info updates — only after identify completes.
+  // Registering before identify causes stale anonymous data from configure()
+  // to overwrite the real subscription status (the SDK server fetch started
+  // at configure-time can arrive seconds later and fire the listener).
   useEffect(() => {
-    if (!isConfigured) return;
+    if (!isConfigured || !isIdentified) return;
 
     const listener = (customerInfo: CustomerInfo) => {
       updateStateFromCustomerInfo(customerInfo);
@@ -326,7 +407,7 @@ export function SubscriptionProvider({ children }: { children: React.ReactNode }
     return () => {
       Purchases.removeCustomerInfoUpdateListener(listener);
     };
-  }, [isConfigured, updateStateFromCustomerInfo]);
+  }, [isConfigured, isIdentified, updateStateFromCustomerInfo]);
 
   const purchase = useCallback(async (pkg: PurchasesPackage): Promise<boolean> => {
     try {
@@ -335,32 +416,14 @@ export function SubscriptionProvider({ children }: { children: React.ReactNode }
 
       const hasAccess = !!customerInfo.entitlements.active[ENTITLEMENT_ID];
 
-      // In dev mode, sync subscription to backend (webhooks can't reach localhost)
-      // This calls the test endpoint to update the user's subscription status in the DB
-      if (hasAccess && env.isDev && user?.email) {
-        try {
-          const activeEntitlement = customerInfo.entitlements.active[ENTITLEMENT_ID];
-          const productId = activeEntitlement?.productIdentifier?.toLowerCase() || '';
-          const plan = productId.includes('yearly') || productId.includes('annual') ? 'yearly' : 'monthly';
-          const status = activeEntitlement?.periodType === 'TRIAL' ? 'trial' : 'active';
-
-          console.log('[Subscription] Syncing to backend (dev mode):', { email: user.email, status, plan });
-
-          const response = await fetch(`${env.API_URL}/test/set-subscription`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ email: user.email, status, plan }),
-          });
-
-          if (!response.ok) {
-            console.warn('[Subscription] Failed to sync to backend:', await response.text());
-          } else {
-            console.log('[Subscription] Synced to backend successfully');
-          }
-        } catch (syncError) {
-          // Don't fail the purchase if sync fails, just log it
+      // Fire-and-forget sync to backend. Local state is already updated
+      // from RevenueCat SDK above — this just ensures the DB matches.
+      // Don't await: the RC API lookup can take 200ms-5s and we don't
+      // want to block the purchase success UI.
+      if (hasAccess) {
+        apiRequest('/subscription/sync', { method: 'POST' }).catch((syncError) => {
           console.warn('[Subscription] Backend sync error:', syncError);
-        }
+        });
       }
 
       return hasAccess;
@@ -382,13 +445,22 @@ export function SubscriptionProvider({ children }: { children: React.ReactNode }
       console.warn('Purchase error:', error);
       throw parseRevenueCatError(error);
     }
-  }, [updateStateFromCustomerInfo, user?.email]);
+  }, [updateStateFromCustomerInfo]);
 
   const restore = useCallback(async (): Promise<boolean> => {
     try {
       const customerInfo = await Purchases.restorePurchases();
       updateStateFromCustomerInfo(customerInfo);
-      return !!customerInfo.entitlements.active[ENTITLEMENT_ID];
+      const hasAccess = !!customerInfo.entitlements.active[ENTITLEMENT_ID];
+
+      // Fire-and-forget sync — same reasoning as purchase
+      if (hasAccess) {
+        apiRequest('/subscription/sync', { method: 'POST' }).catch(() => {
+          console.warn('[Subscription] Backend sync after restore failed');
+        });
+      }
+
+      return hasAccess;
     } catch (error) {
       // Log as warn to avoid Expo LogBox popup blocking UI
       console.warn('Restore error:', error);

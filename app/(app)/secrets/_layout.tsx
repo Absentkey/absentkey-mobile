@@ -1,3 +1,4 @@
+import { useCreateSecret } from '@/hooks/useCreateSecret';
 import { Ionicons } from '@expo/vector-icons';
 import { router, Stack } from 'expo-router';
 import { useTranslation } from 'react-i18next';
@@ -5,6 +6,7 @@ import { Pressable } from 'react-native';
 
 export default function SecretsLayout() {
     const { t } = useTranslation();
+    const { handleCreatePress } = useCreateSecret();
     return (
         <Stack
             screenOptions={{
@@ -17,16 +19,22 @@ export default function SecretsLayout() {
                 name="index"
                 options={{
                     title: t('secrets.title'),
-                    headerLargeTitle: true,
+                    headerTitleAlign: 'center',
                     headerBackVisible: false,
-                    headerRight: () => (
+                    headerLeft: () => (
                         <Pressable
                             testID="settings-icon"
                             onPress={() => router.push('/(app)/secrets/settings')}
-                            className="mr-2"
-                            hitSlop={10}
                         >
-                            <Ionicons name="settings-outline" size={24} color="#1E3A5F" />
+                            <Ionicons name="settings-outline" size={30} className="m-1" color="#1E3A5F" />
+                        </Pressable>
+                    ),
+                    headerRight: () => (
+                        <Pressable
+                            testID="create-secret-header-button"
+                            onPress={handleCreatePress}
+                        >
+                            <Ionicons name="add" size={30} className="m-1" color="#1E3A5F" />
                         </Pressable>
                     ),
                 }}
@@ -48,21 +56,23 @@ export default function SecretsLayout() {
                 name="recover"
                 options={{
                     title: t('recovery.recoverTitle'),
-                    presentation: 'modal',
+                    headerBackVisible: false,
+                    gestureEnabled: false,
                 }}
             />
             <Stack.Screen
                 name="create-key"
                 options={{
-                    title: t('recovery.title'),
-                    presentation: 'modal',
+                    title: t('secrets.stepOf', { current: 1, total: 2 }),
+                    headerBackVisible: false,
+                    gestureEnabled: false,
                 }}
             />
             <Stack.Screen
                 name="confirm-key"
                 options={{
-                    title: t('recovery.confirmTitle'),
-                    presentation: 'modal',
+                    title: t('secrets.stepOf', { current: 2, total: 2 }),
+                    headerBackButtonDisplayMode: 'minimal',
                 }}
             />
             <Stack.Screen
@@ -70,6 +80,11 @@ export default function SecretsLayout() {
                 options={{
                     title: t('secrets.editTitle'),
                     presentation: 'modal',
+                    headerLeft: () => (
+                        <Pressable onPress={() => router.back()} hitSlop={10}>
+                            <Ionicons name="close" size={30} className="m-1" color="#1E3A5F" />
+                        </Pressable>
+                    ),
                 }}
             />
             <Stack.Screen
@@ -95,17 +110,7 @@ export default function SecretsLayout() {
             <Stack.Screen
                 name="settings"
                 options={{
-                    title: t('settings.title'),
-                    headerLeft: () => (
-                        <Pressable
-                            testID="title-back-button"
-                            onPress={() => router.back()}
-                            className="mr-2"
-                            hitSlop={10}
-                        >
-                            <Ionicons name="chevron-back" size={24} color="#1E3A5F" />
-                        </Pressable>
-                    ),
+                    title: t('settings.title')
                 }}
             />
             <Stack.Screen

@@ -1,7 +1,6 @@
 import { ErrorBanner } from '@/components/ui/ErrorBanner';
 import { useAuth } from '@/context';
-import { sanitize, validate } from '@/lib/validation';
-import { router } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
@@ -13,10 +12,10 @@ import {
 } from 'react-native';
 import { KeyboardAwareScrollView } from 'react-native-keyboard-aware-scroll-view';
 
-export default function LoginScreen() {
+export default function PasswordScreen() {
     const { t } = useTranslation();
     const { signIn } = useAuth();
-    const [email, setEmail] = useState('');
+    const { email } = useLocalSearchParams<{ email: string }>();
     const [password, setPassword] = useState('');
     const [isLoading, setIsLoading] = useState(false);
     const [error, setError] = useState('');
@@ -24,21 +23,14 @@ export default function LoginScreen() {
     async function handleLogin() {
         setError('');
 
-        const trimmedEmail = sanitize.email(email);
-
-        if (!trimmedEmail || !password) {
+        if (!password) {
             setError(t('errors.fillAllFields'));
-            return;
-        }
-
-        if (!validate.email(trimmedEmail)) {
-            setError(t('errors.invalidEmail'));
             return;
         }
 
         setIsLoading(true);
         try {
-            await signIn(trimmedEmail, password);
+            await signIn(email!, password);
         } catch (err) {
             setError(err instanceof Error ? err.message : t('errors.UNKNOWN'));
         } finally {
@@ -49,7 +41,7 @@ export default function LoginScreen() {
     return (
         <KeyboardAwareScrollView
             className="flex-1 bg-background"
-            contentContainerStyle={{ padding: 24, flexGrow: 1, justifyContent: 'center' }}
+            contentContainerStyle={{ padding: 24, paddingTop: 80 }}
             keyboardShouldPersistTaps="handled"
             showsVerticalScrollIndicator={false}
             extraScrollHeight={20}
@@ -67,19 +59,11 @@ export default function LoginScreen() {
 
                     <View className="mb-5">
                         <Text className="text-sm font-medium text-text-secondary mb-2">
-                            {t('auth.email')}
+                            {t('auth.emailLabel')}
                         </Text>
-                        <TextInput
-                            testID="email-input"
-                            className="bg-surface border border-border rounded-xl p-4 text-text text-base"
-                            value={email}
-                            onChangeText={setEmail}
-                            placeholder="you@example.com"
-                            placeholderTextColor="#8B9AAD"
-                            keyboardType="email-address"
-                            autoCapitalize="none"
-                            autoCorrect={false}
-                        />
+                        <View className="bg-surface border border-border rounded-xl p-4">
+                            <Text className="text-text text-base">{email}</Text>
+                        </View>
                     </View>
 
                     <View className="mb-4">
@@ -91,9 +75,10 @@ export default function LoginScreen() {
                             className="bg-surface border border-border rounded-xl p-4 text-text text-base"
                             value={password}
                             onChangeText={setPassword}
-                            placeholder={t('common.yourPassword')}
+                            placeholder={t('auth.enterYourPassword')}
                             placeholderTextColor="#8B9AAD"
                             secureTextEntry
+                            autoFocus
                         />
                     </View>
 
@@ -120,16 +105,6 @@ export default function LoginScreen() {
                                 {t('auth.login')}
                             </Text>
                         )}
-                    </Pressable>
-
-                    <Pressable
-                        onPress={() => router.push('/(auth)/register')}
-                        className="items-center"
-                    >
-                        <Text className="text-text-secondary text-sm">
-                            {t('auth.dontHaveAccount')}{' '}
-                            <Text className="text-accent font-medium">{t('common.createOne')}</Text>
-                        </Text>
                     </Pressable>
             </View>
         </KeyboardAwareScrollView>

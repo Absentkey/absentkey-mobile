@@ -1,26 +1,26 @@
 import { useAuth, useSecrets } from '@/context';
 import { createSecret } from '@/lib/api/secrets';
 import {
-    encryptContent,
-    encryptFileContent,
-    fromBase64,
-    generateContentKey,
-    sealContentKey,
-    toBase64,
+    encryptTextPayload,
+    encryptFilePayload,
 } from '@/lib/crypto';
 import {
     getPrivateKey,
-    getPublicKey,
+    getPublicKeyBytes,
 } from '@/lib/secure-store';
-import { validate, MAX_SECRET_SIZE_LABEL, MAX_FILE_SIZE_BYTES, MAX_FILE_SIZE_LABEL } from '@/lib/validation';
+import { validate, MAX_SECRET_SIZE_LABEL, MAX_CONTENT_LENGTH, MAX_FILE_SIZE_BYTES, MAX_FILE_SIZE_LABEL } from '@/lib/validation';
+import { consumeShareIntentData } from '@/lib/share-intent-store';
+import { usePaywallGuard } from '@/hooks/usePaywallGuard';
+import { useFilePicker, type SelectedFile } from '@/hooks/useFilePicker';
+import { FilePickerCard } from '@/components/secrets/FilePickerCard';
+import { ErrorBanner } from '@/components/ui/ErrorBanner';
+import { FullScreenLoader } from '@/components/ui/FullScreenLoader';
 import { Ionicons } from '@expo/vector-icons';
-import * as DocumentPicker from 'expo-document-picker';
 import { File as ExpoFile } from 'expo-file-system';
-import { router, useNavigation } from 'expo-router';
+import { router, useLocalSearchParams, useNavigation } from 'expo-router';
 import { useEffect, useLayoutEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
-    ActivityIndicator,
     Pressable,
     Text,
     TextInput,
@@ -29,16 +29,6 @@ import {
 import { KeyboardAwareScrollView } from 'react-native-keyboard-aware-scroll-view';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { type SecretType } from '@/lib/api/core';
-import { getFileExtension } from '@/lib/file-utils';
-
-const MAX_CONTENT_LENGTH = 10000;
-
-interface SelectedFile {
-    uri: string;
-    name: string;
-    size: number;
-    extension: string;
-}
 
 // ─── Step 1: Subject ────────────────────────────────────────────────
 function CreateStep1({
@@ -264,11 +254,7 @@ function CreateStep3Text({
             </View>
 
             {/* Error */}
-            {error && (
-                <View className="bg-red-50 p-3 rounded-lg mb-4">
-                    <Text className="text-red-600">{error}</Text>
-                </View>
-            )}
+            <ErrorBanner error={error} />
 
             {/* Content Input */}
             <View className="mb-4">
@@ -339,49 +325,16 @@ function CreateStep3File({
             </View>
 
             {/* Error */}
-            {error && (
-                <View className="bg-red-50 p-3 rounded-lg mb-4">
-                    <Text className="text-red-600">{error}</Text>
-                </View>
-            )}
+            <ErrorBanner error={error} />
 
             {/* File Picker Area */}
-            {!selectedFile ? (
-                <Pressable
-                    testID="file-picker-button"
-                    className="border-2 border-dashed border-gray-300 rounded-2xl p-8 items-center justify-center"
-                    onPress={onPickFile}
-                    style={({ pressed }) => ({ opacity: pressed ? 0.7 : 1 })}
-                >
-                    <Ionicons name="cloud-upload-outline" size={48} color="#9CA3AF" />
-                    <Text className="text-text-secondary font-semibold mt-4">
-                        {t('secrets.filePickerChoose')}
-                    </Text>
-                </Pressable>
-            ) : (
-                <View className="bg-white border border-gray-200 rounded-2xl p-6 items-center">
-                    <View className="w-16 h-16 rounded-full bg-blue-50 items-center justify-center mb-3">
-                        <Ionicons name="document" size={32} color="#3B82F6" />
-                    </View>
-                    <Text className="text-text font-semibold mb-1">
-                        {t('secrets.filePickerSelected')}
-                    </Text>
-                    {selectedFile.extension ? (
-                        <Text className="text-text-secondary text-sm mb-4">
-                            {selectedFile.extension.toUpperCase()}
-                        </Text>
-                    ) : null}
-                    <Pressable
-                        testID="file-change-button"
-                        className="bg-gray-100 rounded-lg px-4 py-2"
-                        onPress={onPickFile}
-                    >
-                        <Text className="text-text-secondary font-medium">
-                            {t('secrets.filePickerChange')}
-                        </Text>
-                    </Pressable>
-                </View>
-            )}
+            <FilePickerCard
+                selectedFile={selectedFile}
+                onPickFile={onPickFile}
+                statusLabel={t('secrets.filePickerSelected')}
+                pickTestID="file-picker-button"
+                changeTestID="file-change-button"
+            />
 
             {/* Spacer */}
             <View className="flex-1" />
@@ -419,32 +372,54 @@ export default function CreateSecretScreen() {
     const [isSaving, setIsSaving] = useState(false);
     const [error, setError] = useState<string | null>(null);
 
+    const { showContent } = usePaywallGuard();
+
+    // Share intent data (from module-level store, not URL params)
+    const fromShare = useLocalSearchParams<{ fromShare?: string }>().fromShare === 'true';
+    const [shareData] = useState(() => fromShare ? consumeShareIntentData() : null);
+    const isFromShare = !!shareData;
+
+    // Pre-fill from share intent
+    useEffect(() => {
+        if (!shareData) return;
+
+        if (shareData.type === 'file' && shareData.file) {
+            if (shareData.file.size > MAX_FILE_SIZE_BYTES) {
+                setError(t('secrets.fileTooLargeMessage', { maxSize: MAX_FILE_SIZE_LABEL }));
+                return;
+            }
+            setSecretType('file');
+            setSubject(shareData.file.name || '');
+            setSelectedFile(shareData.file);
+        }
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, []);
+
     // Dynamic header title + back button based on step
     useLayoutEffect(() => {
         navigation.setOptions({
-            title: t('secrets.stepOf', { current: step, total: 3 }),
+            title: t('secrets.stepOf', { current: isFromShare ? Math.min(step, 2) : step, total: isFromShare ? 2 : 3 }),
             // On step 2+, override back to go to previous step instead of dismissing modal
             ...(step > 1 && {
                 headerLeft: () => (
                     <Pressable
-                        onPress={() => setStep((step - 1) as 1 | 2)}
+                        onPress={() => setStep(isFromShare ? 1 : (step - 1) as 1 | 2)}
                         hitSlop={10}
-                        className="mr-4"
                     >
-                        <Ionicons name="arrow-back" size={24} color="#1E3A5F" />
+                        <Ionicons name="arrow-back" size={30} className="m-1" color="#1E3A5F" />
                     </Pressable>
                 ),
             }),
             // On step 1, custom close button with same spacing
             ...(step === 1 && {
                 headerLeft: () => (
-                    <Pressable onPress={() => router.back()} hitSlop={10} className="mr-4" testID="close-create-secret">
-                        <Ionicons name="close" size={24} color="#1E3A5F" />
+                    <Pressable onPress={() => router.back()} hitSlop={10} testID="close-create-secret">
+                        <Ionicons name="close" size={30} className="m-1" color="#1E3A5F" />
                     </Pressable>
                 ),
             }),
         });
-    }, [step, navigation, t]);
+    }, [step, navigation, t, isFromShare]);
 
     useEffect(() => {
         checkRecoveryKeyStatus();
@@ -476,32 +451,20 @@ export default function CreateSecretScreen() {
         setStep(3);
     }
 
+    const { pickFile: pickFileFromPicker } = useFilePicker({
+        onError: (msg) => setError(msg),
+    });
+
     async function handlePickFile() {
-        try {
-            const result = await DocumentPicker.getDocumentAsync({
-                type: '*/*',
-                copyToCacheDirectory: true,
-            });
-            if (result.canceled || !result.assets?.[0]) return;
-            const asset = result.assets[0];
-            const fileSize = asset.size ?? 0;
-            if (fileSize > MAX_FILE_SIZE_BYTES) {
-                setError(t('secrets.fileTooLargeMessage', { maxSize: MAX_FILE_SIZE_LABEL }));
-                return;
-            }
-            setSelectedFile({
-                uri: asset.uri,
-                name: asset.name,
-                size: fileSize,
-                extension: getFileExtension(asset.name),
-            });
+        const file = await pickFileFromPicker();
+        if (file) {
+            setSelectedFile(file);
             setError(null);
-        } catch {
-            setError(t('common.error'));
         }
     }
 
     async function handleSaveText() {
+        if (isSaving) return;
         if (!content.trim()) {
             setError(t('common.error'));
             return;
@@ -534,31 +497,29 @@ export default function CreateSecretScreen() {
         };
 
         try {
-            const publicKeyBase64 = await getPublicKey(user.id);
-            if (!publicKeyBase64) throw new Error('Public key not found');
-            const publicKey = fromBase64(publicKeyBase64);
+            const publicKey = await getPublicKeyBytes(user.id);
 
-            const contentKey = generateContentKey();
-            const { ciphertext, nonce: contentNonce } = encryptContent(content, contentKey);
-            const sealedContentKey = sealContentKey(contentKey, publicKey);
+            const payload = encryptTextPayload(content, publicKey);
 
             const result = await createSecret({
                 subject: subject.trim() || undefined,
                 type: 'text',
-                encryptedBlob: toBase64(ciphertext),
-                contentNonce: toBase64(contentNonce),
-                encryptedContentKey: toBase64(sealedContentKey),
+                encryptedBlob: payload.encryptedBlob,
+                contentNonce: payload.contentNonce,
+                encryptedContentKey: payload.encryptedContentKey,
             });
 
             optimisticAdd({ ...optimisticSecret, id: result.id });
             router.replace('/(app)/secrets');
         } catch {
-            setIsSaving(false);
             setError(t('common.error'));
+        } finally {
+            setIsSaving(false);
         }
     }
 
     async function handleSaveFile() {
+        if (isSaving) return;
         if (!selectedFile) {
             setError(t('common.error'));
             return;
@@ -589,9 +550,7 @@ export default function CreateSecretScreen() {
         };
 
         try {
-            const publicKeyBase64 = await getPublicKey(user.id);
-            if (!publicKeyBase64) throw new Error('Public key not found');
-            const publicKey = fromBase64(publicKeyBase64);
+            const publicKey = await getPublicKeyBytes(user.id);
 
             // Read file as binary
             const file = new ExpoFile(selectedFile.uri);
@@ -599,45 +558,33 @@ export default function CreateSecretScreen() {
             const fileBytes = new Uint8Array(arrayBuffer);
 
             // Encrypt file content
-            const contentKey = generateContentKey();
-            const { ciphertext, nonce: contentNonce } = encryptFileContent(fileBytes, contentKey);
-            const sealedContentKey = sealContentKey(contentKey, publicKey);
+            const payload = encryptFilePayload(fileBytes, publicKey);
 
             const result = await createSecret({
                 subject: finalSubject,
                 type: 'file',
                 fileExtension: extension || undefined,
-                encryptedBlob: toBase64(ciphertext),
-                contentNonce: toBase64(contentNonce),
-                encryptedContentKey: toBase64(sealedContentKey),
+                encryptedBlob: payload.encryptedBlob,
+                contentNonce: payload.contentNonce,
+                encryptedContentKey: payload.encryptedContentKey,
             });
 
             optimisticAdd({ ...optimisticSecret, id: result.id });
             router.replace('/(app)/secrets');
         } catch {
-            setIsSaving(false);
             setError(t('common.error'));
+        } finally {
+            setIsSaving(false);
         }
     }
 
+    if (!showContent) return <FullScreenLoader />;
+
     // Loading
-    if (isLoading) {
-        return (
-            <View className="flex-1 bg-background items-center justify-center">
-                <ActivityIndicator size="large" color="#1E3A5F" />
-            </View>
-        );
-    }
+    if (isLoading) return <FullScreenLoader />;
 
     // Saving
-    if (isSaving) {
-        return (
-            <View className="flex-1 bg-background items-center justify-center">
-                <ActivityIndicator size="large" color="#1E3A5F" />
-                <Text className="text-text-secondary mt-4">{t('secrets.encrypting')}</Text>
-            </View>
-        );
-    }
+    if (isSaving) return <FullScreenLoader label={t('secrets.encrypting')} />;
 
     // Step 1: Subject
     if (step === 1) {
@@ -645,10 +592,10 @@ export default function CreateSecretScreen() {
             <CreateStep1
                 subject={subject}
                 setSubject={setSubject}
-                onContinue={() => setStep(2)}
+                onContinue={() => setStep(isFromShare ? 3 : 2)}
                 onSkip={() => {
                     setSubject('');
-                    setStep(2);
+                    setStep(isFromShare ? 3 : 2);
                 }}
             />
         );

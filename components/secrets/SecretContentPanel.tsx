@@ -1,6 +1,6 @@
 import { type AccessRequest, type SecretType } from '@/lib/api/core';
 import { DecryptingAnimation } from '@/components/ui/DecryptingAnimation';
-import { FileTypeBadge } from '@/components/ui/FileTypeBadge';
+import { FileInfoDisplay } from '@/components/secrets/FileInfoDisplay';
 import { ImagePreview } from '@/components/ui/ImagePreview';
 import { PdfViewer } from '@/components/ui/PdfViewer';
 import { TextFilePreview } from '@/components/ui/TextFilePreview';
@@ -90,6 +90,8 @@ export function SecretContentPanel({
                 <Pressable
                     onPress={onShowEncryptionInfo}
                     hitSlop={10}
+                    accessibilityLabel={t('secrets.contentEncryptionTitle')}
+                    accessibilityRole="button"
                 >
                     <Ionicons name="help-circle-outline" size={18} color="#6B7280" />
                 </Pressable>
@@ -118,13 +120,14 @@ export function SecretContentPanel({
                                                 return <TextFilePreview fileUri={decryptedFileUri} onError={onTextLoadFailed} />;
                                             case 'fallback':
                                                 return (
-                                                    <View className="items-center py-8">
-                                                        <View className="mb-4">
-                                                            <FileTypeBadge extension={fileExtension} variant="icon" size="lg" />
-                                                        </View>
-                                                        <Text className="text-text-secondary">
-                                                            {fileExtension?.toUpperCase()} {t('secrets.fileLabel')}
-                                                        </Text>
+                                                    <View className="py-8">
+                                                        <FileInfoDisplay
+                                                            extension={fileExtension}
+                                                            label={fileExtension
+                                                                ? `${fileExtension.toUpperCase()} ${t('secrets.fileLabel')}`
+                                                                : t('secrets.fileLabel')}
+                                                            showExtension={false}
+                                                        />
                                                     </View>
                                                 );
                                         }
@@ -206,7 +209,7 @@ export function SecretContentPanel({
                                 {t('secrets.waitingApproval')}
                             </Text>
                             <Text testID="auto-approve-countdown" className="text-amber-600 text-sm mt-1">
-                                {t('requests.autoApproveIn', { time: formatTimeRemaining(accessRequest.timeoutAt, t('common.expired')) })}
+                                {t('requests.autoApproveIn', { time: formatTimeRemaining(accessRequest.timeoutAt, t('common.expired'), t) })}
                             </Text>
                         </View>
                     ) : accessRequest.status === 'approved' ? (

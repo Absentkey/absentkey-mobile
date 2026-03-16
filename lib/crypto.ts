@@ -203,16 +203,47 @@ export function fromBase64(base64: string): Uint8Array {
     return sodium.from_base64(base64) as Uint8Array;
 }
 
+/** Encrypted payload ready for API submission (all fields base64-encoded) */
+export interface EncryptedPayload {
+    encryptedBlob: string;
+    contentNonce: string;
+    encryptedContentKey: string;
+}
+
 /**
- * Decode standard base64 (with +, /, and = padding) to Uint8Array.
- * Use this for data encoded with btoa() on the server.
- * sodium.from_base64 defaults to URL-safe variant, which doesn't work with btoa output.
+ * Encrypt text content for storage. Generates a fresh content key,
+ * encrypts the text, and seals the content key with the owner's public key.
  */
-export function fromStandardBase64(base64: string): Uint8Array {
-    const binaryString = atob(base64);
-    const bytes = new Uint8Array(binaryString.length);
-    for (let i = 0; i < binaryString.length; i++) {
-        bytes[i] = binaryString.charCodeAt(i);
-    }
-    return bytes;
+export function encryptTextPayload(
+    plaintext: string,
+    publicKey: Uint8Array,
+): EncryptedPayload {
+    const contentKey = generateContentKey();
+    const { ciphertext, nonce } = encryptContent(plaintext, contentKey);
+    const sealedKey = sealContentKey(contentKey, publicKey);
+    contentKey.fill(0);
+    return {
+        encryptedBlob: toBase64(ciphertext),
+        contentNonce: toBase64(nonce),
+        encryptedContentKey: toBase64(sealedKey),
+    };
+}
+
+/**
+ * Encrypt binary file content for storage. Generates a fresh content key,
+ * encrypts the raw bytes, and seals the content key with the owner's public key.
+ */
+export function encryptFilePayload(
+    fileBytes: Uint8Array,
+    publicKey: Uint8Array,
+): EncryptedPayload {
+    const contentKey = generateContentKey();
+    const { ciphertext, nonce } = encryptFileContent(fileBytes, contentKey);
+    const sealedKey = sealContentKey(contentKey, publicKey);
+    contentKey.fill(0);
+    return {
+        encryptedBlob: toBase64(ciphertext),
+        contentNonce: toBase64(nonce),
+        encryptedContentKey: toBase64(sealedKey),
+    };
 }
