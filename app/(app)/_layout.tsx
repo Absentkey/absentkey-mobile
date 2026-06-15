@@ -1,21 +1,40 @@
-import { Stack } from 'expo-router';
-import { UpdateErrorFallback } from '@/components/UpdateErrorFallback';
-
-export function ErrorBoundary({ error, retry }: { error: Error; retry: () => void }) {
+import { UpdateErrorFallback } from "@/components/UpdateErrorFallback";
+import { COLORS } from "@/constants/theme-colors";
+import { Stack } from "expo-router";
+export function ErrorBoundary({
+  error,
+  retry,
+}: {
+  error: Error;
+  retry: () => void;
+}) {
   return <UpdateErrorFallback error={error} retry={retry} />;
 }
-
 export default function AppLayout() {
-    return (
-        <Stack
-            screenOptions={{
-                headerStyle: { backgroundColor: '#FFFFFF' },
-                headerTintColor: '#1E3A5F',
-                headerShadowVisible: false,
-            }}
-        >
-            <Stack.Screen name="secrets" options={{ headerShown: false }} />
-            <Stack.Screen name="paywall" options={{ headerShown: false }} />
-        </Stack>
-    );
+  return (
+    <Stack
+      screenOptions={{
+        headerShown: false,
+        contentStyle: {
+          backgroundColor: COLORS.background,
+        },
+      }}
+    >
+      <Stack.Screen name="secrets" />
+      <Stack.Screen name="paywall" />
+      <Stack.Screen name="upgrade" />
+      <Stack.Screen
+        name="key-conflict"
+        options={{
+          gestureEnabled: false,
+        }}
+      />
+      <Stack.Screen
+        name="name"
+        options={{
+          gestureEnabled: false,
+        }}
+      />
+    </Stack>
+  );
 }

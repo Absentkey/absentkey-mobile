@@ -1,37 +1,35 @@
-/** @type {import('tailwindcss').Config} */
 module.exports = {
-    content: ["./app/**/*.{js,jsx,ts,tsx}", "./components/**/*.{js,jsx,ts,tsx}"],
-    presets: [require("nativewind/preset")],
-    theme: {
-        extend: {
-            colors: {
-                // Primary
-                primary: "#1E3A5F",        // Vault Blue
-                background: "#FFFFFF",     // Pure White
-                surface: "#F4F5F7",        // Mist Gray
-                border: "#E5E7EB",
-
-                // Text
-                text: "#0F1419",           // Carbon
-                "text-secondary": "#5E6977",
-                "text-muted": "#8B9AAD",
-
-                // Semantic
-                success: "#2D7D46",        // Secure Green
-                warning: "#C68B27",        // Caution Amber
-                destructive: "#C23B3B",    // Alert Red
-
-                // Accents
-                accent: "#4A6FA5",         // Steel Blue
-                gold: "#C9A962",           // Brass Gold
-            },
-            fontFamily: {
-                sans: ["Outfit_400Regular"],
-                "sans-medium": ["Outfit_600SemiBold"],
-                "sans-bold": ["Outfit_700Bold"],
-                mono: ["JetBrainsMono_400Regular"],
-            },
-        },
+  content: [
+    "./app/**/*.{js,jsx,ts,tsx}",
+    "./components/**/*.{js,jsx,ts,tsx}",
+    "./lib/**/*.{js,jsx,ts,tsx}",
+    "./hooks/**/*.{js,jsx,ts,tsx}",
+  ],
+  presets: [require("nativewind/preset")],
+  theme: {
+    extend: {
+      colors: {
+        primary: "#3B5BB8",
+        background: "#F7F9FC",
+        surface: "#FFFFFF",
+        "surface-light": "#F9FAFB",
+        border: "rgba(15,23,42,0.08)",
+        text: "#0F172A",
+        "text-secondary": "#64748B",
+        "text-muted": "#94A3B8",
+        success: "#059669",
+        warning: "#C68B27",
+        destructive: "#C23B3B",
+        accent: "#3B5BB8",
+        gold: "#C9A962",
+      },
+      fontFamily: {
+        sans: ["Outfit_400Regular"],
+        "sans-medium": ["Outfit_600SemiBold"],
+        "sans-bold": ["Outfit_700Bold"],
+        mono: ["JetBrainsMono_400Regular"],
+      },
     },
-    plugins: [],
+  },
+  plugins: [],
 };

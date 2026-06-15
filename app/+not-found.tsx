@@ -1,5 +1,4 @@
-import { Redirect } from 'expo-router';
-
+import { Redirect } from "expo-router";
 export default function NotFound() {
-    return <Redirect href="/" />;
+  return <Redirect href="/" />;
 }

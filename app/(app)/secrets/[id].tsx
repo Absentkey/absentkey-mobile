@@ -1,319 +1,548 @@
-import { ConfirmationModal } from '@/components/ConfirmationModal';
-import { EncryptionInfoModal } from '@/components/EncryptionInfoModal';
-import { FullScreenError } from '@/components/ui/FullScreenError';
-import { SkeletonBox } from '@/components/ui/SkeletonBox';
-import { RecipientList } from '@/components/secrets/RecipientList';
-import { SecretContentPanel } from '@/components/secrets/SecretContentPanel';
-import { useSecretDetail } from '@/hooks/useSecretDetail';
-import { useSecretActions } from '@/hooks/useSecretActions';
-import { FileTypeBadge } from '@/components/ui/FileTypeBadge';
-import { formatDate } from '@/lib/date-utils';
-import { Ionicons } from '@expo/vector-icons';
-import { router, useLocalSearchParams } from 'expo-router';
-import { useState } from 'react';
-import { useTranslation } from 'react-i18next';
-import { ActivityIndicator, Pressable, ScrollView, Text, View } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
-
-// Skeleton loading component for secret detail
+import { ConfirmationModal } from "@/components/ConfirmationModal";
+import { EncryptionInfoModal } from "@/components/EncryptionInfoModal";
+import { SecretContentPanel } from "@/components/secrets/SecretContentPanel";
+import { SyncToggle } from "@/components/secrets/SyncToggle";
+import { DismissibleErrorBanner } from "@/components/ui/ErrorBanner";
+import { BackButton, ScreenHeader } from "@/components/ui/ScreenHeader";
+import { SkeletonBox } from "@/components/ui/SkeletonBox";
+import { COLORS } from "@/constants/theme-colors";
+import { useAuth, useConnectivity } from "@/context";
+import { usePaywall } from "@/hooks/usePaywall";
+import { useSecretActions } from "@/hooks/useSecretActions";
+import { useSecretDetail } from "@/hooks/useSecretDetail";
+import { syncUploadSecret, unsyncSecret } from "@/hooks/useSyncSecret";
+import { formatDate } from "@/lib/date-utils";
+import { glassStyle } from "@/lib/styles";
+import { getShortName } from "@/lib/user-display";
+import { MAX_RECIPIENTS_PER_SECRET } from "@absentkey/shared/recipient";
+import { Ionicons } from "@expo/vector-icons";
+import BottomSheet from "@gorhom/bottom-sheet";
+import { router, useLocalSearchParams } from "expo-router";
+import { usePostHog } from "posthog-react-native";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { useTranslation } from "react-i18next";
+import { ActivityIndicator, Pressable, Text, View } from "react-native";
+import { GestureHandlerRootView } from "react-native-gesture-handler";
+import {
+  ActionSheet,
+  type ActionSheetAction,
+} from "../../../components/secrets/ActionSheet";
+import { RecipientSheet } from "../../../components/secrets/RecipientSheet";
 function SecretDetailSkeleton() {
-    return (
-        <View className="flex-1 bg-background p-4">
-            {/* Header skeleton */}
-            <View className="mb-6">
-                <SkeletonBox className="h-4 rounded w-16 mb-1" />
-                <SkeletonBox className="h-8 rounded w-3/4 mb-4" />
-                <View className="flex-row gap-2">
-                    <SkeletonBox className="h-8 rounded-full w-20" />
-                    <SkeletonBox className="h-8 rounded-full w-28" />
-                </View>
-            </View>
+  return (
+    <View className="flex-1 bg-background">
+      <ScreenHeader
+        left={<BackButton />}
+        titleAlign="left"
+        title={
+          <View
+            style={{
+              flexDirection: "row",
+              alignItems: "center",
+              gap: 6,
+            }}
+          >
+            <SkeletonBox className="h-6 rounded w-32" />
+          </View>
+        }
+      />
 
-            {/* Content label skeleton */}
-            <View className="flex-row items-center mb-2">
-                <SkeletonBox className="h-4 rounded w-20" />
-                <SkeletonBox className="h-5 rounded w-32 ml-2" />
-            </View>
+      {}
+      <View className="flex-row items-center px-4 py-1 gap-2 flex-wrap">
+        <SkeletonBox className="h-8 rounded-full w-24" />
+        <SkeletonBox className="h-8 rounded-full w-32" />
+      </View>
 
-            {/* Content box skeleton */}
-            <SkeletonBox className="rounded-lg min-h-[150px]" />
-
-            {/* Recipients section skeleton */}
-            <View className="mt-8">
-                <View className="flex-row items-center justify-between mb-3">
-                    <SkeletonBox className="h-4 rounded w-24" />
-                    <SkeletonBox className="h-8 rounded-full w-20" />
-                </View>
-                <SkeletonBox className="rounded-lg min-h-[120px]" />
-            </View>
-
-            {/* Edit button skeleton */}
-            <SkeletonBox className="mt-8 rounded-xl h-14" />
-
-            {/* Delete button skeleton */}
-            <SkeletonBox className="mt-4 rounded-xl h-14" />
+      {}
+      <View className="flex-1">
+        <View className="absolute top-2 left-4 right-4 z-10 flex-row items-center">
+          <SkeletonBox className="h-8 rounded-full w-20" />
+          <View className="flex-1" />
+          <SkeletonBox className="h-10 w-10 rounded-full mr-2" />
+          <SkeletonBox className="h-10 w-10 rounded-full" />
         </View>
-    );
+        {}
+        <View className="items-center flex-1 justify-center">
+          <SkeletonBox
+            style={{
+              width: 180,
+              height: 180,
+            }}
+            className="rounded-full"
+          />
+        </View>
+      </View>
+    </View>
+  );
 }
-
 export default function SecretDetailScreen() {
-    const { t } = useTranslation();
-    const insets = useSafeAreaInsets();
-    const { id } = useLocalSearchParams<{ id: string }>();
-    const [showEncryptionInfo, setShowEncryptionInfo] = useState(false);
-
-    const detail = useSecretDetail(id);
-    const actions = useSecretActions({
-        id,
-        recipientId: detail.recipientId,
-        recipients: detail.recipients,
-        setRecipients: detail.setRecipients,
-        setAccessRequest: detail.setAccessRequest,
-        setError: detail.setError,
-    });
-
-    const formatDateLocal = (dateString: string) => formatDate(dateString, t('common.yesterday'));
-
-    if (detail.isLoading) {
-        return <SecretDetailSkeleton />;
+  const { t } = useTranslation();
+  const posthog = usePostHog();
+  const { id, syncFailed: syncFailedParam } = useLocalSearchParams<{
+    id: string;
+    syncFailed?: string;
+  }>();
+  const [showEncryptionInfo, setShowEncryptionInfo] = useState(false);
+  const [syncFailedBannerVisible, setSyncFailedBannerVisible] = useState(
+    syncFailedParam === "true",
+  );
+  const recipientSheetRef = useRef<BottomSheet>(null);
+  const pendingNavRef = useRef<(() => void) | null>(null);
+  const { privateKeyHash, user } = useAuth();
+  const { hasAccess } = usePaywall();
+  const { isOffline } = useConnectivity();
+  const isMountedRef = useRef(true);
+  const actionSheetRef = useRef<BottomSheet>(null);
+  useEffect(
+    () => () => {
+      isMountedRef.current = false;
+    },
+    [],
+  );
+  const detail = useSecretDetail(id);
+  const actions = useSecretActions({
+    id,
+    isLocalSecret: detail.isLocalSecret,
+    recipientId: detail.recipientId,
+    recipients: detail.recipients,
+    setRecipients: detail.setRecipients,
+    setAccessRequest: detail.setAccessRequest,
+    setError: detail.setError,
+  });
+  const formatDateLocal = (dateString: string) =>
+    formatDate(dateString, t("common.yesterday"));
+  const isSyncToggleHidden = detail.badge === "received" || !detail.isOwner;
+  const isSyncEnabled = detail.badge === "synced" || detail.badge === "shared";
+  async function handleSyncToggle(value: boolean) {
+    if (!privateKeyHash) return;
+    if (detail.syncState !== "idle") return;
+    if (isOffline) return;
+    try {
+      if (value) {
+        detail.setSyncState("uploading");
+        const synced = await syncUploadSecret(id);
+        if (!isMountedRef.current) return;
+        detail.setSyncState("idle");
+        if (synced) {
+          detail.resetForFocus();
+          await detail.loadMetadata();
+        }
+      } else {
+        if (detail.recipients.length > 0) {
+          detail.setError(t("toast.removeRecipientsFirst"));
+          return;
+        }
+        detail.setSyncState("unsyncing");
+        const success = await unsyncSecret(id, privateKeyHash);
+        if (!isMountedRef.current) return;
+        detail.setSyncState("idle");
+        if (success) {
+          detail.resetForFocus();
+          await detail.loadMetadata();
+        }
+      }
+    } catch {
+      if (isMountedRef.current) detail.setSyncState("idle");
     }
-
-    if (actions.isDeleting || actions.isLeaving) {
-        return (
-            <View className="flex-1 bg-background items-center justify-center">
-                <ActivityIndicator size="large" color="#1E3A5F" />
-                {actions.isDeleting && <Text className="text-text-secondary mt-4">{t('secrets.delete')}...</Text>}
-                {actions.isLeaving && <Text className="text-text-secondary mt-4">{t('pendingShares.leave')}...</Text>}
-            </View>
-        );
+  }
+  const isLocked = !!detail.secretMetadata?.isLocked;
+  const isSyncedOffline = isSyncEnabled && isOffline;
+  const handleExport =
+    detail.secretType === "file"
+      ? detail.handleExportFile
+      : detail.handleExportText;
+  const sheetActions = useMemo<ActionSheetAction[]>(() => {
+    if (!detail.secretMetadata) return [];
+    if (detail.isOwner) {
+      return [
+        {
+          key: "edit",
+          label: isLocked ? t("recovery.bannerButton") : t("secrets.edit"),
+          icon: isLocked ? "key" : "create-outline",
+          disabled: isSyncedOffline,
+          subtitle: isSyncedOffline
+            ? t("secrets.requiresConnection")
+            : undefined,
+          onPress: () => {
+            actionSheetRef.current?.close();
+            if (isLocked) {
+              router.push("/(app)/secrets/recover");
+            } else {
+              router.push(`/(app)/secrets/edit?id=${id}`);
+            }
+          },
+        },
+        {
+          key: "delete",
+          label: t("secrets.delete"),
+          icon: "trash-outline",
+          destructive: true,
+          disabled: isSyncedOffline,
+          subtitle: isSyncedOffline
+            ? t("secrets.requiresConnection")
+            : undefined,
+          onPress: () => {
+            actionSheetRef.current?.close();
+            actions.setShowDeleteConfirm(true);
+          },
+        },
+      ];
     }
-
-    // Secret is locked (API determined based on privateKeyHash mismatch)
-    if (detail.secretMetadata?.isLocked) {
-        return (
-            <View testID="secret-locked-screen" className="flex-1 bg-background items-center justify-center p-6">
-                <View className="bg-amber-100 rounded-full p-4 mb-4">
-                    <Ionicons name="lock-closed" size={48} color="#F59E0B" />
-                </View>
-                <Text className="text-xl font-bold text-text text-center mb-2">
-                    {t('secrets.lockedTitle')}
-                </Text>
-                <Text className="text-text-secondary text-center mb-6">
-                    {t('secrets.lockedMessage')}
-                </Text>
-                <Pressable
-                    testID="secret-locked-recover-button"
-                    className="bg-primary px-6 py-3 rounded-xl flex-row items-center mb-4"
-                    onPress={() => router.push('/(app)/secrets/recover')}
-                >
-                    <Ionicons name="key" size={20} color="white" />
-                    <Text className="text-white font-semibold ml-2">
-                        {t('recovery.bannerButton')}
-                    </Text>
-                </Pressable>
-                <Pressable
-                    testID="secret-locked-cancel-button"
-                    className="px-4 py-2"
-                    onPress={() => router.back()}
-                >
-                    <Text className="text-text-secondary">
-                        {t('common.cancel')}
-                    </Text>
-                </Pressable>
-            </View>
-        );
-    }
-
-    if (detail.error) {
-        return <FullScreenError error={detail.error} onBack={() => router.back()} backLabel={t('common.goBack')} />;
-    }
-
-    // Determine the export handler based on secret type
-    const handleExport = detail.secretType === 'file' ? detail.handleExportFile : detail.handleExportText;
-
+    if (!detail.recipientId) return [];
+    return [
+      {
+        key: "leave",
+        label: t("pendingShares.leave"),
+        icon: "exit-outline",
+        destructive: true,
+        disabled: isOffline,
+        subtitle: isOffline ? t("secrets.requiresConnection") : undefined,
+        onPress: () => {
+          actionSheetRef.current?.close();
+          actions.setShowLeaveConfirm(true);
+        },
+      },
+    ];
+  }, [
+    detail.secretMetadata,
+    detail.isOwner,
+    detail.recipientId,
+    isLocked,
+    isSyncedOffline,
+    isOffline,
+    id,
+    t,
+    actions,
+  ]);
+  if (detail.isLoading) {
+    return <SecretDetailSkeleton />;
+  }
+  if (actions.isDeleting || actions.isLeaving) {
     return (
-        <ScrollView className="flex-1 bg-background" contentContainerStyle={{ paddingBottom: Math.max(insets.bottom, 16) }}>
-            <View className="p-4">
-                {/* Flash message (e.g., recipient added successfully) */}
-                {detail.flashMessage && (
-                    <Pressable
-                        className="bg-green-50 p-3 rounded-lg mb-4 flex-row items-center"
-                        onPress={() => detail.setFlashMessageState(null)}
-                    >
-                        <Ionicons name="checkmark-circle" size={20} color="#10B981" />
-                        <Text className="text-green-600 ml-2 flex-1">{detail.flashMessage.text}</Text>
-                        <Ionicons name="close" size={16} color="#10B981" />
-                    </Pressable>
-                )}
-
-                {/* Header - no card, clean layout */}
-                <View className="mb-6">
-                    {/* Subject label */}
-                    <Text className="text-sm text-text-secondary mb-1">{t('secrets.subject')}</Text>
-
-                    {/* Title row with optional file badge inline */}
-                    <View className="flex-row items-center mb-4">
-                        {detail.secretType === 'file' && detail.fileExtension && (
-                            <FileTypeBadge extension={detail.fileExtension} variant="badge" />
-                        )}
-                        <Text className="text-2xl font-bold text-text flex-1" numberOfLines={2}>
-                            {detail.subject || (detail.secretType === 'file' && detail.fileExtension
-                                ? t('secrets.fileTypeGeneric', { ext: detail.fileExtension.toUpperCase() })
-                                : t('secrets.untitled'))}
-                        </Text>
-                    </View>
-
-                    {/* Meta chips */}
-                    <View className="flex-row flex-wrap gap-2">
-                        {/* Owner chip */}
-                        <View className="flex-row items-center bg-gray-100 px-3 py-1.5 rounded-full">
-                            <Ionicons name="person" size={14} color="#6B7280" />
-                            <Text className="text-sm ml-1.5 text-text-secondary">
-                                {detail.isOwner ? t('secrets.ownerYou') : detail.ownerEmail}
-                            </Text>
-                        </View>
-
-                        {/* Date chip - show modified if available, otherwise created */}
-                        {(detail.updatedAt || detail.createdAt) && (
-                            <View className="flex-row items-center bg-gray-100 px-3 py-1.5 rounded-full">
-                                <Ionicons name={detail.updatedAt ? "create-outline" : "time-outline"} size={14} color="#6B7280" />
-                                <Text className="text-sm ml-1.5 text-text-secondary">
-                                    {detail.updatedAt ? t('secrets.modified', { date: formatDateLocal(detail.updatedAt) }) : formatDateLocal(detail.createdAt!)}
-                                </Text>
-                            </View>
-                        )}
-                    </View>
-                </View>
-
-                {/* Content - encrypted section */}
-                <SecretContentPanel
-                    isRevealed={detail.isRevealed}
-                    isDecrypting={detail.isDecrypting}
-                    isOwner={detail.isOwner}
-                    secretType={detail.secretType}
-                    fileExtension={detail.fileExtension}
-                    decryptedContent={detail.decryptedContent}
-                    decryptedFileUri={detail.decryptedFileUri}
-                    contentOpacity={detail.contentOpacity}
-                    imageLoadFailed={detail.imageLoadFailed}
-                    pdfLoadFailed={detail.pdfLoadFailed}
-                    textLoadFailed={detail.textLoadFailed}
-                    onImageLoadFailed={() => detail.setImageLoadFailed(true)}
-                    onPdfLoadFailed={() => detail.setPdfLoadFailed(true)}
-                    onTextLoadFailed={() => detail.setTextLoadFailed(true)}
-                    accessRequest={detail.accessRequest}
-                    isRequestingAccess={actions.isRequestingAccess}
-                    onDecrypt={detail.decryptAndReveal}
-                    onRequestAccess={actions.handleRequestAccess}
-                    onExport={handleExport}
-                    onShowEncryptionInfo={() => setShowEncryptionInfo(true)}
-                />
-
-                {/* Recipients Section - Only visible to owner */}
-                <RecipientList
-                    recipients={detail.recipients}
-                    isLoading={detail.isLoadingRecipients}
-                    isOwner={detail.isOwner}
-                    onCompleteSharing={(recipientId) => {
-                        const recipient = detail.recipients.find(r => r.id === recipientId);
-                        if (recipient) {
-                            router.push(`/(app)/secrets/complete-sharing?secretId=${id}&recipientId=${recipient.id}&recipientEmail=${encodeURIComponent(recipient.email)}`);
-                        }
-                    }}
-                    onRemoveRecipient={(recipient) => actions.handleRemoveRecipient(recipient)}
-                    onAddRecipient={() => {
-                        router.push(`/(app)/secrets/add-recipient?secretId=${id}`);
-                    }}
-                    t={t}
-                />
-
-                {/* Edit button */}
-                {detail.isOwner && (
-                    <Pressable
-                        className="mt-8 bg-primary/10 rounded-xl p-4 flex-row items-center justify-center"
-                        onPress={() => router.push(`/(app)/secrets/edit?id=${id}`)}
-                        accessibilityRole="button"
-                        accessibilityLabel={t('secrets.edit')}
-                    >
-                        <Ionicons name="pencil" size={20} color="#1E3A5F" />
-                        <Text className="text-primary font-semibold ml-2">{t('secrets.edit')}</Text>
-                    </Pressable>
-                )}
-
-                {/* Delete button (owner) or Leave button (recipient) */}
-                {detail.isOwner ? (
-                    <Pressable
-                        className="mt-4 bg-red-50 rounded-xl p-4 flex-row items-center justify-center mb-8"
-                        onPress={() => actions.setShowDeleteConfirm(true)}
-                        accessibilityRole="button"
-                        accessibilityLabel={t('secrets.delete')}
-                    >
-                        <Ionicons name="trash-outline" size={20} color="#EF4444" />
-                        <Text className="text-red-500 font-semibold ml-2">{t('secrets.delete')}</Text>
-                    </Pressable>
-                ) : (
-                    <Pressable
-                        testID="leave-secret-button"
-                        className="mt-4 bg-red-50 rounded-xl p-4 flex-row items-center justify-center mb-8"
-                        onPress={() => actions.setShowLeaveConfirm(true)}
-                        accessibilityRole="button"
-                        accessibilityLabel={t('pendingShares.leave')}
-                    >
-                        <Ionicons name="exit-outline" size={20} color="#EF4444" />
-                        <Text className="text-red-500 font-semibold ml-2">{t('pendingShares.leave')}</Text>
-                    </Pressable>
-                )}
-            </View>
-
-            <EncryptionInfoModal
-                visible={showEncryptionInfo}
-                onClose={() => setShowEncryptionInfo(false)}
-            />
-
-            <ConfirmationModal
-                visible={actions.showDeleteConfirm}
-                onClose={() => actions.setShowDeleteConfirm(false)}
-                onConfirm={actions.performDelete}
-                title={t('secrets.deleteConfirmTitle')}
-                message={t('secrets.deleteConfirmMessage')}
-                confirmText={t('secrets.deleteButton')}
-                confirmStyle="destructive"
-                isLoading={actions.isDeleting}
-                icon="trash-outline"
-                iconColor="#EF4444"
-                iconBgColor="bg-red-100"
-                testID="delete-confirm-modal"
-            />
-
-            <ConfirmationModal
-                visible={!!actions.recipientToRemove}
-                onClose={() => actions.setRecipientToRemove(null)}
-                onConfirm={actions.performRemoveRecipient}
-                title={t('recipients.removeTitle')}
-                message={t('recipients.removeMessage', { email: actions.recipientToRemove?.email || '' })}
-                confirmText={t('recipients.remove')}
-                confirmStyle="destructive"
-                isLoading={actions.isRemovingRecipient}
-                icon="person-remove"
-                iconColor="#EF4444"
-                iconBgColor="bg-red-100"
-                testID="remove-recipient-modal"
-            />
-
-            <ConfirmationModal
-                visible={actions.showLeaveConfirm}
-                onClose={() => actions.setShowLeaveConfirm(false)}
-                onConfirm={actions.performLeave}
-                title={t('pendingShares.leaveTitle')}
-                message={t('pendingShares.leaveMessage')}
-                confirmText={t('pendingShares.leaveConfirm')}
-                confirmStyle="destructive"
-                isLoading={actions.isLeaving}
-                icon="exit-outline"
-                iconColor="#EF4444"
-                iconBgColor="bg-red-100"
-                testID="leave-confirm-modal"
-            />
-        </ScrollView>
+      <View className="flex-1  items-center justify-center">
+        <ActivityIndicator size="large" color={COLORS.primary} />
+        {actions.isDeleting && (
+          <Text className="text-text-secondary mt-4">
+            {t("secrets.deleting")}
+          </Text>
+        )}
+        {actions.isLeaving && (
+          <Text className="text-text-secondary mt-4">
+            {t("pendingShares.leaving")}
+          </Text>
+        )}
+      </View>
     );
+  }
+  return (
+    <GestureHandlerRootView
+      style={{
+        flex: 1,
+      }}
+    >
+      <View className="flex-1 bg-background">
+        <ScreenHeader
+          left={
+            <BackButton
+              onPress={() => {
+                detail.clearDecryptedState();
+                router.back();
+              }}
+            />
+          }
+          titleAlign="left"
+          title={
+            <View
+              style={{
+                flexDirection: "row",
+                alignItems: "center",
+                gap: 6,
+                flex: 1,
+              }}
+            >
+              <Text
+                style={{
+                  fontSize: 17,
+                  fontWeight: "600",
+                  color: COLORS.text,
+                  flexShrink: 1,
+                }}
+                numberOfLines={1}
+              >
+                {detail.title || t("secrets.untitled")}
+              </Text>
+            </View>
+          }
+        />
+
+        {}
+        <View className="flex-row items-center px-4 py-1 gap-2 flex-wrap">
+          {}
+          <View className="flex-row items-center bg-surface px-3 h-10 rounded-full">
+            <Ionicons name="person" size={16} color={COLORS.textSecondary} />
+            <Text className="text-sm ml-1.5 text-text-secondary">
+              {detail.isOwner
+                ? t("secrets.ownerYou")
+                : detail.ownerEmail
+                  ? getShortName({
+                      name: detail.ownerName,
+                      email: detail.ownerEmail,
+                    })
+                  : ""}
+            </Text>
+          </View>
+
+          {}
+          {(detail.updatedAt || detail.createdAt) && (
+            <View className="flex-row items-center bg-surface px-3 h-10 rounded-full">
+              <Ionicons
+                name={detail.updatedAt ? "create-outline" : "time-outline"}
+                size={16}
+                color={COLORS.textSecondary}
+              />
+              <Text className="text-sm ml-1.5 text-text-secondary">
+                {detail.updatedAt
+                  ? t("secrets.modified", {
+                      date: formatDateLocal(detail.updatedAt),
+                    })
+                  : formatDateLocal(detail.createdAt!)}
+              </Text>
+            </View>
+          )}
+
+          {}
+          {isLocked && (
+            <View
+              testID="detail-badge-locked"
+              className="flex-row items-center bg-surface px-3 h-10 rounded-full"
+            >
+              <Ionicons
+                name="lock-closed"
+                size={16}
+                color={COLORS.destructive}
+              />
+              <Text className="text-sm ml-1.5 font-bold text-destructive">
+                {t("secrets.lockedBadge")}
+              </Text>
+            </View>
+          )}
+
+          {}
+          <SyncToggle
+            enabled={isSyncEnabled}
+            onToggle={handleSyncToggle}
+            hidden={isSyncToggleHidden}
+            disabled={detail.syncState !== "idle" || isSyncedOffline}
+            syncState={detail.syncState}
+          />
+        </View>
+
+        {}
+        {detail.flashMessage && (
+          <Pressable
+            className="bg-green-50 mx-4 p-3 rounded-lg mb-2 flex-row items-center"
+            onPress={() => detail.setFlashMessageState(null)}
+          >
+            <Ionicons
+              name="checkmark-circle"
+              size={20}
+              color={COLORS.success}
+            />
+            <Text className="text-green-600 ml-2 flex-1">
+              {detail.flashMessage.text}
+            </Text>
+            <Ionicons name="close" size={16} color={COLORS.success} />
+          </Pressable>
+        )}
+
+        {}
+        <View className="px-4">
+          <DismissibleErrorBanner
+            error={detail.error}
+            onDismiss={() => detail.setError(null)}
+          />
+          {syncFailedBannerVisible && (
+            <DismissibleErrorBanner
+              error={t("secrets.syncFailedBanner")}
+              onDismiss={() => setSyncFailedBannerVisible(false)}
+            />
+          )}
+        </View>
+
+        {}
+        <View className="flex-1">
+          {}
+          <View className="absolute top-2 left-4 right-4 z-10 flex-row items-center">
+            {}
+            <Pressable
+              onPress={() => setShowEncryptionInfo(true)}
+              hitSlop={8}
+              className="flex-row items-center rounded-full px-3 py-2"
+              style={glassStyle}
+            >
+              <Ionicons
+                name="shield-checkmark"
+                size={14}
+                color={COLORS.success}
+              />
+              <Text className="text-xs font-medium text-gray-700 ml-1.5">
+                {t("secrets.e2eBadge")}
+              </Text>
+            </Pressable>
+            <View className="flex-1" />
+            {}
+            {detail.isOwner && (
+              <Pressable
+                onPress={() => recipientSheetRef.current?.expand()}
+                hitSlop={12}
+                className="rounded-full p-2.5 mr-2"
+                style={glassStyle}
+              >
+                <Ionicons
+                  name="person-add-outline"
+                  size={18}
+                  color={COLORS.textSecondary}
+                />
+              </Pressable>
+            )}
+            {}
+            {sheetActions.length > 0 && (
+              <Pressable
+                onPress={() => actionSheetRef.current?.expand()}
+                hitSlop={12}
+                className="rounded-full p-2.5"
+                style={glassStyle}
+              >
+                <Ionicons
+                  name="ellipsis-vertical"
+                  size={18}
+                  color={COLORS.textSecondary}
+                />
+              </Pressable>
+            )}
+          </View>
+          <SecretContentPanel
+            isRevealed={detail.isRevealed}
+            isDecrypting={detail.isDecrypting}
+            decryptStage={detail.decryptStage}
+            isOwner={detail.isOwner}
+            secretType={detail.secretType}
+            fileExtension={detail.fileExtension}
+            decryptedContent={detail.decryptedContent}
+            decryptedFileUri={detail.decryptedFileUri}
+            contentOpacity={detail.contentOpacity}
+            previewFailed={detail.previewFailed}
+            onPreviewError={() => detail.setPreviewFailed(true)}
+            accessRequest={detail.accessRequest}
+            isRequestingAccess={actions.isRequestingAccess}
+            onDecrypt={async () => {
+              if (isLocked) return;
+              await detail.decryptAndReveal();
+              posthog.capture("secret_deciphered", {
+                type: detail.secretType,
+              });
+            }}
+            onRequestAccess={actions.handleRequestAccess}
+            onExport={handleExport}
+            onShowEncryptionInfo={() => setShowEncryptionInfo(true)}
+            onDialComplete={detail.revealContent}
+            isOffline={isOffline}
+          />
+        </View>
+
+        {}
+        <EncryptionInfoModal
+          visible={showEncryptionInfo}
+          onClose={() => setShowEncryptionInfo(false)}
+        />
+
+        <ConfirmationModal
+          visible={actions.showDeleteConfirm}
+          onClose={() => actions.setShowDeleteConfirm(false)}
+          onConfirm={actions.performDelete}
+          title={t("secrets.deleteConfirmTitle")}
+          message={t("secrets.deleteConfirmMessage")}
+          confirmText={t("secrets.deleteButton")}
+          confirmStyle="destructive"
+          isLoading={actions.isDeleting}
+          icon="trash-outline"
+          iconColor={COLORS.illustration.destructive}
+          testID="delete-confirm-modal"
+        />
+
+        <ConfirmationModal
+          visible={!!actions.recipientToRemove}
+          onClose={() => actions.setRecipientToRemove(null)}
+          onConfirm={actions.performRemoveRecipient}
+          title={t("recipients.removeTitle")}
+          message={t("recipients.removeMessage", {
+            email: actions.recipientToRemove?.email || "",
+          })}
+          confirmText={t("recipients.remove")}
+          confirmStyle="destructive"
+          isLoading={actions.isRemovingRecipient}
+          icon="person-remove"
+          iconColor={COLORS.illustration.destructive}
+          testID="remove-recipient-modal"
+        />
+
+        <ConfirmationModal
+          visible={actions.showLeaveConfirm}
+          onClose={() => actions.setShowLeaveConfirm(false)}
+          onConfirm={actions.performLeave}
+          title={t("pendingShares.leaveTitle")}
+          message={t("pendingShares.leaveMessage")}
+          confirmText={t("pendingShares.leaveConfirm")}
+          confirmStyle="destructive"
+          isLoading={actions.isLeaving}
+          icon="exit-outline"
+          iconColor={COLORS.illustration.destructive}
+          testID="leave-confirm-modal"
+        />
+
+        <RecipientSheet
+          ref={recipientSheetRef}
+          recipients={detail.recipients}
+          isLoading={detail.isLoadingRecipients}
+          onSheetClose={() => {
+            pendingNavRef.current?.();
+            pendingNavRef.current = null;
+          }}
+          onCompleteSharing={(recipientId) => {
+            const recipient = detail.recipients.find(
+              (r) => r.id === recipientId,
+            );
+            if (recipient) {
+              pendingNavRef.current = () =>
+                router.push(
+                  `/(app)/secrets/complete-sharing?secretId=${id}&recipientId=${recipient.id}&recipientEmail=${encodeURIComponent(recipient.email)}`,
+                );
+              recipientSheetRef.current?.close();
+            }
+          }}
+          onRemoveRecipient={actions.handleRemoveRecipient}
+          onAddRecipient={async () => {
+            if (detail.syncState !== "idle" || isOffline) return;
+            if (detail.badge === "local" && !hasAccess) {
+              const paidEntry = user ? "/(app)/paywall" : "/(app)/upgrade";
+              pendingNavRef.current = () => router.push(paidEntry);
+              recipientSheetRef.current?.close();
+              return;
+            }
+            pendingNavRef.current = () =>
+              router.push(`/(app)/secrets/add-recipient?secretId=${id}`);
+            recipientSheetRef.current?.close();
+          }}
+          addDisabled={
+            detail.recipients.length >= MAX_RECIPIENTS_PER_SECRET ||
+            isOffline ||
+            detail.syncState !== "idle"
+          }
+          isOffline={isOffline}
+        />
+
+        <ActionSheet ref={actionSheetRef} actions={sheetActions} />
+      </View>
+    </GestureHandlerRootView>
+  );
 }
